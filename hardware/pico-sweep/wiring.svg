@@ -1,0 +1,236 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 770" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" fill="#222">
+  <style>
+    .box { fill: #fff; stroke: #444; stroke-width: 1.5; }
+    .pwr { stroke: #c62828; stroke-width: 2; fill: none; }
+    .gnd { stroke: #333; stroke-width: 2; fill: none; }
+    .spi { stroke: #1565c0; stroke-width: 2; fill: none; }
+    .i2s { stroke: #2e7d32; stroke-width: 2; fill: none; }
+    .sig { stroke: #e65100; stroke-width: 2; fill: none; }
+    .pz  { stroke: #6a1b9a; stroke-width: 2; fill: none; }
+    .btn { stroke: #00838f; stroke-width: 2; fill: none; }
+    .part { fill: #fff; stroke: #222; stroke-width: 1.5; }
+    .t { font-size: 12px; }
+    .s { font-size: 11px; fill: #555; }
+    .h { font-size: 13px; font-weight: 600; }
+    .pin { font-size: 11px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  </style>
+  <rect x="0" y="0" width="1100" height="770" fill="#fbfaf7"/>
+
+  <text x="20" y="34" font-size="20" font-weight="600">Pico sweep generator: breadboard wiring</text>
+  <text x="20" y="54" class="s">Numbers on the Pico are its header pin numbers. Wire modules by the names on their silkscreen.</text>
+
+  <!-- ===== Pico ===== -->
+  <rect x="495" y="62" width="50" height="14" class="box"/>
+  <text x="520" y="73" text-anchor="middle" font-size="9">USB</text>
+  <rect x="430" y="74" width="180" height="492" rx="6" class="box" fill="#e8f5e9"/>
+  <text x="520" y="320" text-anchor="middle" class="h">Raspberry</text>
+  <text x="520" y="337" text-anchor="middle" class="h">Pi Pico</text>
+  <!-- left pins -->
+  <text x="436" y="144" class="pin">3 GND</text>
+  <text x="436" y="168" class="pin">4 GP2</text>
+  <text x="436" y="192" class="pin">5 GP3</text>
+  <text x="436" y="456" class="pin">16 GP12</text>
+  <text x="436" y="480" class="pin">17 GP13</text>
+  <text x="436" y="528" class="pin">19 GP14</text>
+  <!-- right pins -->
+  <text x="604" y="120" text-anchor="end" class="pin">VSYS 39</text>
+  <text x="604" y="144" text-anchor="end" class="pin">GND 38</text>
+  <text x="604" y="192" text-anchor="end" class="pin">3V3 36</text>
+  <text x="604" y="240" text-anchor="end" class="pin">GP28 34</text>
+  <text x="604" y="288" text-anchor="end" class="pin">GP27 32</text>
+  <text x="604" y="312" text-anchor="end" class="pin">GP26 31</text>
+  <text x="604" y="456" text-anchor="end" class="pin">GP19 25</text>
+  <text x="604" y="480" text-anchor="end" class="pin">GP18 24</text>
+  <text x="604" y="504" text-anchor="end" class="pin">GND 23</text>
+  <text x="604" y="528" text-anchor="end" class="pin">GP17 22</text>
+
+  <!-- ===== Power ===== -->
+  <path d="M610 116 H690" class="pwr"/>
+  <polygon points="710,106 710,126 690,116" fill="#c62828"/>
+  <line x1="690" y1="106" x2="690" y2="126" stroke="#c62828" stroke-width="2.5"/>
+  <text x="700" y="98" text-anchor="middle" class="s">SS14 / 1N5817</text>
+  <path d="M710 116 H750" class="pwr"/>
+  <circle cx="750" cy="116" r="3" fill="#c62828"/>
+  <circle cx="790" cy="116" r="3" fill="#c62828"/>
+  <line x1="750" y1="116" x2="786" y2="102" stroke="#c62828" stroke-width="2"/>
+  <text x="770" y="92" text-anchor="middle" class="s">on/off switch</text>
+  <path d="M790 116 H820" class="pwr"/>
+  <path d="M610 140 H820" class="gnd"/>
+
+  <rect x="820" y="80" width="140" height="80" class="box" fill="#fff8e1"/>
+  <text x="890" y="98" text-anchor="middle" class="h">TP4056</text>
+  <text x="826" y="120" class="pin">OUT+</text>
+  <text x="826" y="144" class="pin">OUT−</text>
+  <text x="954" y="110" text-anchor="end" class="pin">B+</text>
+  <text x="954" y="134" text-anchor="end" class="pin">B−</text>
+  <text x="1042" y="160" text-anchor="middle" class="s">charge it from</text>
+  <text x="1042" y="173" text-anchor="middle" class="s">the TP4056 USB</text>
+  <path d="M960 106 H1000" class="pwr"/>
+  <path d="M960 130 H1000" class="gnd"/>
+  <rect x="1000" y="80" width="84" height="64" rx="4" class="box" fill="#fffde7"/>
+  <text x="1042" y="104" text-anchor="middle" class="h">LiPo</text>
+  <text x="1042" y="120" text-anchor="middle" class="s">3.7 V</text>
+  <text x="1042" y="134" text-anchor="middle" class="s">2500 mAh</text>
+
+  <!-- GND bus and 3V3 bus -->
+  <path d="M650 140 V500" class="gnd"/>
+  <circle cx="650" cy="140" r="3.5" fill="#333"/>
+  <path d="M670 188 V404" class="pwr"/>
+  <circle cx="670" cy="188" r="3.5" fill="#c62828"/>
+
+  <!-- ===== PCM5102A ===== -->
+  <path d="M610 188 H820" class="pwr"/>
+  <path d="M650 212 H820" class="gnd"/><circle cx="650" cy="212" r="3.5" fill="#333"/>
+  <path d="M610 236 H820" class="i2s"/>
+  <path d="M650 260 H820" class="gnd"/><circle cx="650" cy="260" r="3.5" fill="#333"/>
+  <path d="M610 284 H820" class="i2s"/>
+  <path d="M610 308 H820" class="i2s"/>
+  <rect x="820" y="172" width="160" height="152" class="box" fill="#f3e5f5"/>
+  <text x="900" y="335" text-anchor="middle" class="h">PCM5102A DAC</text>
+  <text x="826" y="192" class="pin">VIN</text>
+  <text x="826" y="216" class="pin">GND</text>
+  <text x="826" y="240" class="pin">DIN</text>
+  <text x="826" y="264" class="pin">SCK</text>
+  <text x="826" y="288" class="pin">LCK</text>
+  <text x="826" y="312" class="pin">BCK</text>
+  <text x="974" y="224" text-anchor="end" class="pin">L</text>
+  <text x="974" y="262" text-anchor="end" class="s">3.5 mm jack:</text>
+  <text x="974" y="276" text-anchor="end" class="s">powered speaker</text>
+  <text x="974" y="290" text-anchor="end" class="s">for IR sweeps</text>
+  <text x="700" y="231" class="s" fill="#2e7d32">I2S</text>
+
+  <!-- ===== AD9833 ===== -->
+  <path d="M670 404 H820" class="pwr"/><circle cx="670" cy="404" r="3.5" fill="#c62828"/>
+  <path d="M650 428 H820" class="gnd"/><circle cx="650" cy="428" r="3.5" fill="#333"/>
+  <path d="M610 452 H820" class="spi"/>
+  <path d="M610 476 H820" class="spi"/>
+  <path d="M610 500 H820" class="gnd"/><circle cx="650" cy="500" r="3.5" fill="#333"/>
+  <path d="M610 524 H820" class="spi"/>
+  <rect x="820" y="388" width="160" height="152" class="box" fill="#e3f2fd"/>
+  <text x="900" y="552" text-anchor="middle" class="h">AD9833 DDS</text>
+  <text x="826" y="408" class="pin">VCC</text>
+  <text x="826" y="432" class="pin">DGND</text>
+  <text x="826" y="456" class="pin">SDATA</text>
+  <text x="826" y="480" class="pin">SCLK</text>
+  <text x="826" y="504" class="pin">AGND</text>
+  <text x="826" y="528" class="pin">FSYNC</text>
+  <text x="974" y="470" text-anchor="end" class="pin">OUT</text>
+  <text x="700" y="447" class="s" fill="#1565c0">SPI0</text>
+
+  <!-- ===== Left side: buttons, piezo, PWM ===== -->
+  <path d="M280 140 V532" class="gnd"/>
+  <path d="M430 140 H280" class="gnd"/><circle cx="280" cy="140" r="3.5" fill="#333"/>
+
+  <path d="M430 164 H390" class="btn"/>
+  <circle cx="390" cy="164" r="3" fill="#00838f"/><circle cx="350" cy="164" r="3" fill="#00838f"/>
+  <line x1="346" y1="154" x2="394" y2="154" stroke="#00838f" stroke-width="2"/>
+  <line x1="370" y1="148" x2="370" y2="154" stroke="#00838f" stroke-width="2"/>
+  <path d="M350 164 H280" class="btn"/><circle cx="280" cy="164" r="3.5" fill="#333"/>
+  <text x="270" y="168" text-anchor="end" class="t">MODE button</text>
+
+  <path d="M430 188 H390" class="btn"/>
+  <circle cx="390" cy="188" r="3" fill="#00838f"/><circle cx="350" cy="188" r="3" fill="#00838f"/>
+  <line x1="346" y1="178" x2="394" y2="178" stroke="#00838f" stroke-width="2"/>
+  <line x1="370" y1="172" x2="370" y2="178" stroke="#00838f" stroke-width="2"/>
+  <path d="M350 188 H280" class="btn"/><circle cx="280" cy="188" r="3.5" fill="#333"/>
+  <text x="270" y="192" text-anchor="end" class="t">START / STOP button</text>
+
+  <path d="M430 452 H400" class="pz"/>
+  <rect x="360" y="447" width="40" height="10" class="part"/>
+  <text x="380" y="441" text-anchor="middle" class="s">100 Ω</text>
+  <path d="M360 452 H238" class="pz"/>
+  <path d="M430 476 H400" class="pz"/>
+  <rect x="360" y="471" width="40" height="10" class="part"/>
+  <text x="380" y="496" text-anchor="middle" class="s">100 Ω</text>
+  <path d="M360 476 H238" class="pz"/>
+  <circle cx="212" cy="464" r="28" fill="#f5e6c8" stroke="#8d6e63" stroke-width="2"/>
+  <circle cx="212" cy="464" r="15" fill="#e0e0e0" stroke="#8d6e63" stroke-width="1.5"/>
+  <text x="212" y="508" text-anchor="middle" class="t">piezo disc</text>
+
+  <path d="M430 524 H400" class="sig"/>
+  <rect x="360" y="519" width="40" height="10" class="part"/>
+  <text x="380" y="545" text-anchor="middle" class="s">1 kΩ</text>
+  <path d="M360 524 H330" class="sig"/>
+  <circle cx="330" cy="524" r="3.5" fill="#e65100"/>
+  <path d="M330 524 H300" class="sig"/>
+  <line x1="300" y1="514" x2="300" y2="534" stroke="#222" stroke-width="2"/>
+  <line x1="293" y1="514" x2="293" y2="534" stroke="#222" stroke-width="2"/>
+  <path d="M293 524 H280" class="gnd"/><circle cx="280" cy="524" r="3.5" fill="#333"/>
+  <text x="297" y="508" text-anchor="middle" class="s">1 nF</text>
+  <path d="M330 524 V582 H940 V600" class="sig"/>
+  <text x="500" y="577" class="s" fill="#e65100">PWM sine or square</text>
+
+  <!-- ===== Output section ===== -->
+  <path d="M980 466 H1000 V600" class="sig"/>
+  <path d="M980 220 H1050 V600" class="sig"/>
+  <rect x="900" y="600" width="180" height="50" class="box" fill="#fff3e0"/>
+  <text x="940" y="616" text-anchor="middle" class="pin">PWM</text>
+  <text x="1000" y="616" text-anchor="middle" class="pin">DDS</text>
+  <text x="1050" y="616" text-anchor="middle" class="pin">DAC L</text>
+  <text x="990" y="640" text-anchor="middle" class="t">SOURCE jumper: pick one</text>
+
+  <path d="M900 625 H880" class="sig"/><circle cx="880" cy="625" r="3.5" fill="#e65100"/>
+  <path d="M880 625 H860" class="sig"/>
+  <rect x="820" y="620" width="40" height="10" class="part"/>
+  <text x="840" y="614" text-anchor="middle" class="s">1 kΩ</text>
+  <path d="M820 625 H720" class="sig"/>
+
+  <path d="M880 625 V690 H860" class="sig"/>
+  <rect x="820" y="685" width="40" height="10" class="part"/>
+  <text x="840" y="712" text-anchor="middle" class="s">10 kΩ</text>
+  <path d="M820 690 H720" class="sig"/>
+  <circle cx="775" cy="690" r="3.5" fill="#e65100"/>
+  <path d="M775 690 V700" class="sig"/>
+  <rect x="770" y="700" width="10" height="28" class="part"/>
+  <text x="786" y="718" class="s">100 Ω</text>
+  <path d="M775 728 V738" class="gnd"/>
+  <line x1="765" y1="738" x2="785" y2="738" stroke="#333" stroke-width="2"/>
+  <line x1="769" y1="743" x2="781" y2="743" stroke="#333" stroke-width="2"/>
+  <line x1="773" y1="748" x2="777" y2="748" stroke="#333" stroke-width="2"/>
+
+  <rect x="706" y="612" width="28" height="92" rx="3" fill="#eee" stroke="#444"/>
+  <circle cx="720" cy="625" r="5" fill="#fff" stroke="#222" stroke-width="1.5"/>
+  <circle cx="720" cy="657" r="5" fill="#fff" stroke="#222" stroke-width="1.5"/>
+  <circle cx="720" cy="690" r="5" fill="#fff" stroke="#222" stroke-width="1.5"/>
+  <text x="740" y="620" class="pin">L</text>
+  <text x="740" y="686" class="pin">M</text>
+  <text x="720" y="604" text-anchor="middle" class="h">LEVEL jumper</text>
+  <text x="800" y="736" class="s">LEVEL middle to L: line level</text>
+  <text x="800" y="750" class="s">LEVEL middle to M: mic level (−40 dB)</text>
+
+  <path d="M715 657 H664" class="sig"/>
+  <line x1="664" y1="645" x2="664" y2="669" stroke="#222" stroke-width="2"/>
+  <line x1="656" y1="645" x2="656" y2="669" stroke="#222" stroke-width="2"/>
+  <text x="660" y="638" text-anchor="middle" class="s">10 µF, 63 V+</text>
+  <text x="660" y="684" text-anchor="middle" class="s">non-polar</text>
+  <path d="M656 657 H600" class="sig"/>
+  <rect x="540" y="640" width="60" height="64" rx="4" class="box" fill="#eceff1"/>
+  <text x="570" y="661" text-anchor="middle" class="pin">tip</text>
+  <text x="570" y="694" text-anchor="middle" class="pin">sleeve</text>
+  <path d="M600 690 H620 V738" class="gnd"/>
+  <line x1="610" y1="738" x2="630" y2="738" stroke="#333" stroke-width="2"/>
+  <line x1="614" y1="743" x2="626" y2="743" stroke="#333" stroke-width="2"/>
+  <line x1="618" y1="748" x2="622" y2="748" stroke="#333" stroke-width="2"/>
+  <text x="570" y="722" text-anchor="middle" class="t">OUT to X8</text>
+  <text x="570" y="736" text-anchor="middle" class="s">3.5 mm jack</text>
+
+  <!-- ===== Notes ===== -->
+  <text x="20" y="618" class="h">Before plugging into the X8</text>
+  <text x="20" y="638" class="t">• Turn phantom power off on that X8 input.</text>
+  <text x="20" y="656" class="t">• Start with the LEVEL jumper on M (mic level).</text>
+  <text x="20" y="674" class="t">• Join every GND shown here, including both AD9833 grounds.</text>
+  <text x="20" y="692" class="t">• PCM5102A back pads: FLT L, DEMP L, XSMT H, FMT L.</text>
+  <text x="20" y="710" class="t">• PCM5102A front: bridge the SCK pad to GND (or wire SCK to GND).</text>
+  <text x="20" y="728" class="t">• Check the LiPo plug polarity before connecting it to B+ and B−.</text>
+
+  <!-- legend -->
+  <g transform="translate(20,90)">
+    <text x="0" y="0" class="h">Wire colours</text>
+    <line x1="0" y1="16" x2="22" y2="16" class="pwr"/><text x="28" y="20" class="s">power</text>
+    <line x1="0" y1="32" x2="22" y2="32" class="gnd"/><text x="28" y="36" class="s">ground</text>
+    <line x1="90" y1="16" x2="112" y2="16" class="spi"/><text x="118" y="20" class="s">SPI (DDS)</text>
+    <line x1="90" y1="32" x2="112" y2="32" class="i2s"/><text x="118" y="36" class="s">I2S (DAC)</text>
+    <line x1="190" y1="16" x2="212" y2="16" class="sig"/><text x="218" y="20" class="s">audio</text>
+    <line x1="190" y1="32" x2="212" y2="32" class="pz"/><text x="218" y="36" class="s">piezo drive</text>
+  </g>
+</svg>
