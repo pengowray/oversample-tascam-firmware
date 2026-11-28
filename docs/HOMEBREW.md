@@ -2372,6 +2372,23 @@ Install it in place of B293; the checks of Steps 50 to 62 still apply. All the c
 (Step 61) scans on a phone and seems to work. `Backlight off when dimmed` (Tests tab) works, as it did on the build
 tested before. The checks listed in Steps 61 to 63 were not reported one by one.
 
+**CPU test on the unit (B294, 2026-11-28, 192 kHz, inputs 3 and 4, synthetic calls on, MIX file off; two full runs
+and one stopped at 36 of 44 rows, which agree within 2 points).**
+
+| Condition | `dsp` across the modes the X8 offers | PITCH stereo `dsp` | `skip%` (PITCH stereo) |
+|---|---|---|---|
+| Standby, Auto volume off | 29 to 41 | 56 to 57 | 0 (0) |
+| Standby, Auto volume on | 32 to 45 | 62 to 63 | 0 (0) |
+| Recording, Auto volume off | 36 to 54 | 69 to 70 | 0 to 3 (13 to 16) |
+| Recording, Auto volume on | 41 to 59 | 74 to 75 | 0 to 4 (22 to 24) |
+| Recording, Auto volume on, chime decoders running | FD 66 to 67, COMB stereo 62 | not in the test | 3 to 7 |
+
+- `dry`, `lost` and `drop` were 0 in every row but one: PITCH stereo while recording with Auto volume on lost 1,524
+  frames in one of the two full runs, with `ring` at its limit of 8,192.
+- Recording adds about 10 points to `dsp` in every mode; `irq` is 43 against 32 in standby.
+- The chime decoders add about 9 points while they run, which is for 6 s after a wake tone.
+- No earlier build's file was compared, so this does not say whether B292 to B294 changed anything.
+
 - **PHONE TIME.** When the latest chime's phone command gave the accuracy of its location, the location line ends
   with it: `Location: -36.12346, 146.00001, accuracy 10 m`, or `accuracy over 10 km`
   ([screens/phone-time-accuracy.png](screens/phone-time-accuracy.png), from the emulator, which heard a chime made
