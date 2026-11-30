@@ -22,7 +22,7 @@ Two boards, both assembled by the board house:
 | USB | USB-C socket, full speed | USB audio class: 2 channels, 16-bit, 192 kHz (768 bytes per ms) |
 | Mic supply | Low-noise 3.3 V regulator (LP5907 class) + ferrite and capacitors | Separate from the radio's supply |
 | Radio supply | Second 3.3 V regulator + 100 µF or more next to the module | Keeps transmit bursts off the mic supply |
-| Battery (optional) | LiPo connector, TP4056-class charger with protection, power-path diode | Fitted only if the mic is used away from a phone |
+| Battery | LiPo connector (JST-PH 2 mm), TP4056-class charger with protection, power-path diode, slide switch | Fitted on the first order. The cell charges whenever USB is connected. With USB unplugged the board runs from the cell and transmits by radio only. |
 | Controls | 1 button, 1 RGB LED, BOOTSEL button, SWD pads | |
 
 ### RP2350 pins
@@ -77,6 +77,8 @@ by the keyer board.
 |---|---|
 | Mic board, USB only | 30 to 45 mA from 5 V |
 | Mic board with radio on | 60 to 120 mA average, short peaks to about 300 mA |
+| Mic board on battery, radio on | About 8 hours or more from a 1000 mAh cell |
+| Mic board charging from a phone | Adds up to the charge current, set to 100 mA so a phone is not drained quickly |
 | Receiver | 80 to 120 mA, so 4 hours or more from a 500 mAh cell |
 
 Radio transmit power will be set low. The link only needs to cover some tens of metres.
@@ -85,7 +87,7 @@ Radio transmit power will be set low. The link only needs to cover some tens of 
 
 | Order | Parts per board | Five boards assembled and shipped |
 |---|---|---|
-| Mic board | about $9 to $12 | about $100 to $130 |
+| Mic board, with charger (cell bought separately) | about $10 to $13 | about $105 to $135 |
 | Receiver board | about $7 to $10 | about $90 to $120 |
 
 ## Risks
@@ -101,9 +103,8 @@ Radio transmit power will be set low. The link only needs to cover some tens of 
 
 ## To decide
 
-1. Is the battery fitted on the mic board from the first order?
-2. Is the 150 mm bar the right shape, or should the mics be on a shorter board?
-3. Are both boards ordered together, or the mic board first?
+1. Is the 150 mm bar the right shape, or should the mics be on a shorter board?
+2. Are both boards ordered together, or the mic board first?
 
 ## Next steps
 
