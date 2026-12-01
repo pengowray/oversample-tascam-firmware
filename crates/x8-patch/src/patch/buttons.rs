@@ -28,6 +28,17 @@ const PAST_HOLD_S: u32 = 1;
 pub(super) fn post_button(code: i32) {
     POSTED_AT.store(BLOCKS.load(Relaxed), Relaxed);
     POSTED.store(true, Release);
+    post(code);
+}
+
+/// Show the stock HOLD pop-up, for a tap on a locked bat screen. With HOLD on, task 1 turns any
+/// button press into the pop-up before a screen sees it, so this posts a press of
+/// `stock::UNUSED_BUTTON`. If HOLD has just been switched off, that press does nothing.
+pub(super) fn show_hold_pop_up() {
+    post(stock::UNUSED_BUTTON);
+}
+
+fn post(code: i32) {
     // SAFETY: the stock functions named in `stock`, called from a task as the stock code does.
     unsafe {
         let new_block: unsafe extern "C" fn(*mut usize) -> i32 = core::mem::transmute(stock::NEW_MESSAGE);

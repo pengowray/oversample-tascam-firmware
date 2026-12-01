@@ -58,6 +58,10 @@ pub const KIND_BUTTON: u16 = 0;
 pub const KIND_WHEEL: u16 = 2;
 pub const KIND_SWALLOWED: u16 = 9;
 pub const NO_KEY: i32 = 0x4d;
+/// A button code that no button gives and that task 1's loop, `FUN_80d700a4`, `FUN_80d91138` and
+/// the app and recording screens' handlers do nothing with. With HOLD on, task 1 answers it with
+/// the HOLD pop-up, as it does any button.
+pub const UNUSED_BUTTON: i32 = 0x4c;
 pub const PLAY: i32 = 0x05;
 
 /// The RTOS's uITRON calls (ITCM, Thumb addresses). `cre_tsk(id, pk)`

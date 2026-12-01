@@ -42,12 +42,15 @@ pub(super) unsafe extern "C" fn rec_key_hook(msg: usize, b: usize, c: usize, d: 
     unsafe { stock_handler(msg, b, c, d) }
 }
 
+/// Task 9: the finger now down has already shown the HOLD pop-up.
+static LOCKED_TOUCH: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// Replaces the touch poll's call to Qt (task 9, on every change of x, y or
 /// pressed). While the bat screen is up, touches go to the bat app instead,
 /// except the release of a touch Qt saw start, so Qt never keeps a press.
-/// With HOLD on, the bat app gets no touch or drag. Stock touches are locked by Qt, which
-/// these touches never reach. A lift still goes to the app, so a finger that was down when
-/// HOLD was switched on does not become a long press.
+/// With HOLD on, the bat app gets no touch or drag, and each new touch shows the stock HOLD
+/// pop-up. Stock touches are locked by Qt, which these touches never reach. A lift still goes
+/// to the app, so a finger that was down when HOLD was switched on does not become a long press.
 pub(super) unsafe extern "C" fn touch_hook(x: usize, y: usize, pressed: usize, d: usize) -> usize {
     // SAFETY: the stock function the poll called, with its arguments.
     let qt: Handler = unsafe { core::mem::transmute(stock::QT_TOUCH) };
@@ -60,7 +63,12 @@ pub(super) unsafe extern "C" fn touch_hook(x: usize, y: usize, pressed: usize, d
         QT_PRESSED.store(false, Relaxed);
         unsafe { qt(x, y, 0, d) };
     }
-    if pressed != 0 && super::buttons::hold_on() {
+    if pressed == 0 {
+        LOCKED_TOUCH.store(false, Relaxed);
+    } else if super::buttons::hold_on() {
+        if !LOCKED_TOUCH.swap(true, Relaxed) {
+            super::buttons::show_hold_pop_up();
+        }
         return 0;
     }
     let write = TOUCH_WRITE.load(Relaxed);

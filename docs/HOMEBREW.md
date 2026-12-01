@@ -2364,6 +2364,34 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 65 test file: a tap on a locked bat screen shows the HOLD pop-up (built 2026-12-02, not yet installed)
+
+`work/patch71/#PortaX8_0296.203` (B296, SHA-256 `7838f554…e14c802b`). This file is B295 (Step 64) plus one change,
+and replaces it; the checks of Steps 50 to 64 still apply. All the checks in `tools/x8patch.py` pass. Not run on the
+unit. The patcher page has its data (`site/patches/B296`) but still offers B294.
+
+- **Pop-up.** With HOLD on, each new touch on a bat screen shows the stock HOLD pop-up, as a button press does. One
+  touch shows it once, however far the finger moves.
+- **How.** With HOLD on, task 1 turns every ordinary button press into the pop-up before a screen sees it
+  (`FUN_80dbd8f4(6, 1)`, path at 0x80D6CCE0). `touch_hook` posts a press of code 0x4C to task 1's mailbox, as
+  `post_button` does, but without telling `hold_hook`, so task 1 sees HOLD on. No button gives 0x4C. Task 1's loop,
+  `FUN_80d700a4`, `FUN_80d91138` and the app and recording screens' handlers do nothing with it, so if HOLD is
+  switched off in the few ms before task 1 reads the press, nothing happens. The pop-ups' own handlers were not
+  checked for 0x4C.
+- **Not checked.** Whether a tap during the 1 s after a phone remote press shows the pop-up: in that second
+  `hold_hook` says HOLD is off, so the press of 0x4C should do nothing and the tap is dropped without a pop-up.
+
+**Memory.** Patch region free: 2,944 bytes (72 fewer than B295). No new stock hook site.
+
+**What to check.** Open BAT DETECTOR, then slide HOLD on.
+
+1. **Pop-up.** Tap the screen. Does the HOLD pop-up show, and does the tap do nothing else?
+2. **Pop-up goes.** Does the pop-up close as it does after a button press, and does the bat screen come back whole?
+3. **Drag.** Drag a finger across the waterfall. Does the pop-up show once, and does the tuning stay put?
+4. **HOLD off.** Slide HOLD off. Do taps work, with no pop-up?
+5. **Stock screens.** Close the bat screen with HOLD off, slide HOLD on, and tap MANUAL's screen. Is that the same
+   as on B294?
+
 ## Step 64 test file: HOLD locks the touch screen on the bat screens (built 2026-12-02, not yet installed)
 
 `work/patch70/#PortaX8_0295.203` (B295, SHA-256 `c601b848…9e372790`). This file is B294 (Step 63) plus one change.
