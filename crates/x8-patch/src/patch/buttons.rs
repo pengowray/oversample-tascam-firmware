@@ -34,8 +34,19 @@ pub(super) fn post_button(code: i32) {
 /// Show the stock HOLD pop-up, for a tap on a locked bat screen. With HOLD on, task 1 turns any
 /// button press into the pop-up before a screen sees it, so this posts a press of
 /// `stock::UNUSED_BUTTON`. If HOLD has just been switched off, that press does nothing.
+///
+/// No pop-up while a phone command is being carried out, or just after the patch posted a press:
+/// the pop-up's own handler (`FUN_80dbdf24`) drops every button press but HOME while it shows,
+/// about 1.5 s, and that would lose the phone remote's REC.
 pub(super) fn show_hold_pop_up() {
-    post(stock::UNUSED_BUTTON);
+    if !super::remote::busy() && !just_posted() {
+        post(stock::UNUSED_BUTTON);
+    }
+}
+
+fn just_posted() -> bool {
+    POSTED.load(Acquire)
+        && BLOCKS.load(Relaxed).wrapping_sub(POSTED_AT.load(Relaxed)) < PAST_HOLD_S * blocks_per_second()
 }
 
 fn post(code: i32) {
@@ -60,9 +71,7 @@ fn post(code: i32) {
 /// pop-up while HOLD is on. Says HOLD is off just after the patch posted a press, so the phone
 /// remote can start and stop takes, and a pause's end can add its mark, with HOLD on.
 pub(super) unsafe extern "C" fn hold_hook(_: usize, _: usize, _: usize, _: usize) -> usize {
-    if POSTED.load(Acquire)
-        && BLOCKS.load(Relaxed).wrapping_sub(POSTED_AT.load(Relaxed)) < PAST_HOLD_S * blocks_per_second()
-    {
+    if just_posted() {
         return 0;
     }
     hold_on() as usize

@@ -49,7 +49,7 @@ static LOCKED_TOUCH: core::sync::atomic::AtomicBool = core::sync::atomic::Atomic
 /// pressed). While the bat screen is up, touches go to the bat app instead,
 /// except the release of a touch Qt saw start, so Qt never keeps a press.
 /// With HOLD on, the bat app gets no touch or drag, and each new touch shows the stock HOLD
-/// pop-up. Stock touches are locked by Qt, which these touches never reach. A lift still goes
+/// pop-up. The stock lock is not in the touch poll; it is probably in Qt, which these touches never reach. A lift still goes
 /// to the app, so a finger that was down when HOLD was switched on does not become a long press.
 pub(super) unsafe extern "C" fn touch_hook(x: usize, y: usize, pressed: usize, d: usize) -> usize {
     // SAFETY: the stock function the poll called, with its arguments.

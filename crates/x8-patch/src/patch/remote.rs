@@ -34,6 +34,11 @@ const RECORDING: u8 = 3;
 const PAUSED: u8 = 4;
 const PAUSED_BY_EVENT: u8 = 6;
 
+/// Whether a phone command is still being carried out. Read from task 9 too.
+pub(super) fn busy() -> bool {
+    GOAL.load(Relaxed) != GOAL_NONE
+}
+
 fn guide_on() -> bool {
     read_byte(stock::RECORDING_GUIDE) == 1
 }

@@ -2366,30 +2366,39 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 65 test file: a tap on a locked bat screen shows the HOLD pop-up (built 2026-12-02, not yet installed)
 
-`work/patch71/#PortaX8_0296.203` (B296, SHA-256 `7838f554…e14c802b`). This file is B295 (Step 64) plus one change,
-and replaces it; the checks of Steps 50 to 64 still apply. All the checks in `tools/x8patch.py` pass. Not run on the
-unit. The patcher page has its data (`site/patches/B296`) but still offers B294.
+`work/patch72/#PortaX8_0297.203` (B297, SHA-256 `99f8252e…425b78cf`). This file is B295 (Step 64) plus one change;
+the checks of Steps 50 to 64 still apply. All the checks in `tools/x8patch.py` pass, and two builds give the same
+file. Not run on the unit. B296 was this change without the phone remote rule below; it was never installed. The
+patcher page has data for B295 and B297 (`site/patches`) but still offers B294.
 
 - **Pop-up.** With HOLD on, each new touch on a bat screen shows the stock HOLD pop-up, as a button press does. One
   touch shows it once, however far the finger moves.
 - **How.** With HOLD on, task 1 turns every ordinary button press into the pop-up before a screen sees it
   (`FUN_80dbd8f4(6, 1)`, path at 0x80D6CCE0). `touch_hook` posts a press of code 0x4C to task 1's mailbox, as
   `post_button` does, but without telling `hold_hook`, so task 1 sees HOLD on. No button gives 0x4C. Task 1's loop,
-  `FUN_80d700a4`, `FUN_80d91138` and the app and recording screens' handlers do nothing with it, so if HOLD is
-  switched off in the few ms before task 1 reads the press, nothing happens. The pop-ups' own handlers were not
-  checked for 0x4C.
-- **Not checked.** Whether a tap during the 1 s after a phone remote press shows the pop-up: in that second
-  `hold_hook` says HOLD is off, so the press of 0x4C should do nothing and the tap is dropped without a pop-up.
+  `FUN_80d700a4`, `FUN_80d91138` and the app and recording screens' handlers do nothing with it, and the pop-up's
+  handler drops it, so if HOLD is switched off in the few ms before task 1 reads the press, nothing happens.
+- **The phone remote.** While the pop-up shows, its handler `FUN_80dbdf24` drops every button press but HOME, which
+  closes it. That includes the REC a phone command posts. `FUN_80dbd8f4` starts timer 2 for 1,500 ms, which is
+  probably how long the pop-up shows (not confirmed). So a tap shows no pop-up while a phone command is being
+  carried out, or in the 1 s after the patch posts a press. If a pop-up is already up when a command arrives, the
+  first press is lost and the remote presses again 2 s later (`PRESS_AGAIN_S`), inside its 5 s limit.
+- **Known gap.** The marker the patch adds at the end of a pause is a posted MARK. If a pop-up is showing at that
+  moment the marker is lost, as it already was after a button press with HOLD on.
 
-**Memory.** Patch region free: 2,944 bytes (72 fewer than B295). No new stock hook site.
+**Memory.** Patch region free: 2,880 bytes (136 fewer than B295). No new stock hook site.
 
 **What to check.** Open BAT DETECTOR, then slide HOLD on.
 
 1. **Pop-up.** Tap the screen. Does the HOLD pop-up show, and does the tap do nothing else?
-2. **Pop-up goes.** Does the pop-up close as it does after a button press, and does the bat screen come back whole?
-3. **Drag.** Drag a finger across the waterfall. Does the pop-up show once, and does the tuning stay put?
-4. **HOLD off.** Slide HOLD off. Do taps work, with no pop-up?
-5. **Stock screens.** Close the bat screen with HOLD off, slide HOLD on, and tap MANUAL's screen. Is that the same
+2. **Pop-up goes.** Does the pop-up close by itself, and does the bat screen come back whole? How long does it show?
+3. **Several taps.** Tap five times quickly, then drag across the waterfall. Is there one pop-up at a time, and does
+   the tuning stay put?
+4. **Sound and takes.** Does the bat sound carry on while the pop-up shows? During a take, does the take carry on?
+5. **Phone remote.** Tap, and while the pop-up shows press `Start recording` on the phone. Does the take start within
+   5 s? Do the same with `Stop recording`.
+6. **HOLD off.** Slide HOLD off. Do taps work, with no pop-up?
+7. **Stock screens.** Close the bat screen with HOLD off, slide HOLD on, and tap MANUAL's screen. Is that the same
    as on B294?
 
 ## Step 64 test file: HOLD locks the touch screen on the bat screens (built 2026-12-02, not yet installed)
@@ -2399,8 +2408,9 @@ Install it in place of B294; the checks of Steps 50 to 63 still apply. All the c
 two builds give the same file. Not run on the unit.
 
 - **The fault.** With HOLD on, taps on a bat screen still worked: the mode buttons (HET, PS and the rest), the
-  waterfall, list rows and SETTINGS. Buttons and the wheel were already locked. The stock firmware locks touches
-  inside Qt, and `touch_hook` gives a bat screen's touches to the bat app without passing them to Qt.
+  waterfall, list rows and SETTINGS. Buttons and the wheel were already locked. Neither the touch poll nor its call
+  to Qt tests HOLD, so the stock lock is probably inside Qt (not checked), and `touch_hook` gives a bat screen's
+  touches to the bat app without passing them to Qt.
 - **The fix.** While a bat screen is up and HOLD is on, `touch_hook` drops every touch and drag. It asks the stock
   HOLD getter itself, not `hold_hook`, so the screen stays locked in the second after the phone remote presses a
   button. A lift still reaches the app, so a finger that was down when HOLD was switched on does not turn into a
