@@ -54,7 +54,13 @@ pub(super) unsafe extern "C" fn hold_hook(_: usize, _: usize, _: usize, _: usize
     {
         return 0;
     }
-    // SAFETY: the stock getter this call went to, with no arguments; it reads one byte.
+    hold_on() as usize
+}
+
+/// Whether the HOLD switch is on, from the stock getter. Unlike `hold_hook`, the answer does not
+/// change after the patch posts a press. Safe from any task: the getter reads one byte.
+pub(super) fn hold_on() -> bool {
+    // SAFETY: the stock getter, with no arguments.
     let hold: unsafe extern "C" fn() -> usize = unsafe { core::mem::transmute(stock::HOLD_ON) };
-    unsafe { hold() & 0xff }
+    unsafe { hold() & 0xff != 0 }
 }

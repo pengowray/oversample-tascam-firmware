@@ -2364,6 +2364,35 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 64 test file: HOLD locks the touch screen on the bat screens (built 2026-12-02, not yet installed)
+
+`work/patch70/#PortaX8_0295.203` (B295, SHA-256 `c601b848…9e372790`). This file is B294 (Step 63) plus one change.
+Install it in place of B294; the checks of Steps 50 to 63 still apply. All the checks in `tools/x8patch.py` pass, and
+two builds give the same file. Not run on the unit.
+
+- **The fault.** With HOLD on, taps on a bat screen still worked: the mode buttons (HET, PS and the rest), the
+  waterfall, list rows and SETTINGS. Buttons and the wheel were already locked. The stock firmware locks touches
+  inside Qt, and `touch_hook` gives a bat screen's touches to the bat app without passing them to Qt.
+- **The fix.** While a bat screen is up and HOLD is on, `touch_hook` drops every touch and drag. It asks the stock
+  HOLD getter itself, not `hold_hook`, so the screen stays locked in the second after the phone remote presses a
+  button. A lift still reaches the app, so a finger that was down when HOLD was switched on does not turn into a
+  long press.
+- **Unchanged.** The phone remote starts and stops takes with HOLD on (Step 56). A tap still lights a dimmed
+  screen, because the touch poll restarts the BACKLIGHT timer before it reaches the hook. A tap shows no HOLD
+  pop-up; a button press still does.
+
+**Memory.** Patch region free: 3,016 bytes (16 fewer than B294). No new stock hook site.
+
+**What to check.** Open BAT DETECTOR, then slide HOLD on.
+
+1. **Locked.** Tap a mode button, drag on the waterfall and tap SETTINGS. Does nothing change?
+2. **Phone remote.** With Phone remote on, press `Start recording` on the phone, and tap the screen straight after.
+   Does the take start, and does the tap do nothing?
+3. **Finger down.** Slide HOLD off, put a finger on the waterfall, slide HOLD on and lift. Is nothing stuck when
+   HOLD goes off again?
+4. **BAT PLAYBACK.** With HOLD on, tap a file in the list and the seek bar. Does nothing change?
+5. **Unlocked.** Slide HOLD off. Do taps work again?
+
 ## Step 63 test file: PHONE TIME shows the location's accuracy (built and installed 2026-11-28)
 
 `work/patch69/#PortaX8_0294.203` (B294, SHA-256 `edb63082…ca060a46`). This file is B293 (Step 62) plus one change.

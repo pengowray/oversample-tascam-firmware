@@ -280,7 +280,9 @@ Drawing uses `embedded-graphics` and `u8g2-fonts`.
   goes on to the stock handler in both, which returns to the LAUNCHER. The full rules are in
   `crates/x8-patch/src/patch/keys.rs`.
 - `touch_hook` replaces the touch poll's only call that passes a touch to Qt (`bl` at 0x80DF501A,
-  task 9). While the bat screen is up, touches go to the bat app.
+  task 9). While the bat screen is up, touches go to the bat app. From B295, with HOLD on, it drops them
+  (touches and drags; a lift still goes to the app), because the stock touch lock is in Qt, which these
+  touches never reach.
 - From B283 the power-off hook (`power_off_save_hook`) also writes the bat app's settings into 16
   spare bytes of the stock settings record (settings + 0xFE0) before the stock save, and the app reads
   them when it is built. See "The settings record's spare bytes" in [HOMEBREW.md](HOMEBREW.md).
