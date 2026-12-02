@@ -59,6 +59,9 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
                     COMMAND_WORDS[0].store(words[0], Relaxed);
                     COMMAND_WORDS[1].store(words[1], Relaxed);
                     COMMAND_WAITING.store(true, Relaxed);
+                } else {
+                    // The location sent for this command must not go with a later one.
+                    LOCATION_WAITING.store(false, Relaxed);
                 }
                 Some([(open as u32) << 24, 0])
             }

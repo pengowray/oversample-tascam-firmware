@@ -772,3 +772,44 @@ fn a_mode_has_the_listening_modes_code() {
         assert_eq!(crate::Mode::from(mode).code() as u16, mode.code());
     }
 }
+
+/// Over Bluetooth, a clock command with a location and a listening mode are carried out with
+/// the Phone remote switch off and no tone or chime. The location bytes are the ones the phone
+/// page's own test sends for -37.8136, 144.9631 (batchi-chime, tools/test_x8_bt.mjs).
+#[test]
+fn a_link_clock_command_and_mode_need_no_switch() {
+    use chime::format::{ACCURACY_STEPS_M, REMOTE_ACCURATE, RemoteMessage, TimeMessage};
+    let mut storage = vec![0.0f32; SECOND];
+    let mut buffers = Box::new(Buffers::new());
+    let mut app = BatApp::new(FS, &mut storage, &mut buffers);
+    app.set_remote_available(true);
+    assert!(!app.remote_on());
+    let silence = vec![0.0f32; 4096];
+
+    let id = RemoteMessage { version: REMOTE_ACCURATE | 3, command: 3 << 4, argument: 0 }.deployment_id();
+    app.phone_message(&TimeMessage {
+        unix_time: UNIX,
+        timezone_minutes: 660,
+        location: Some([0xa0, 0x02, 0xbf, 0xed, 0xb0, 0x1f, 0x45]),
+        deployment_id: Some(id),
+    });
+    run(&mut app, &silence);
+    let time = app.take_phone_time().expect("the phone's time");
+    assert!(time.set_clock);
+    assert_eq!(time.timezone_minutes, 660);
+    let (latitude, longitude) = time.location.expect("the location");
+    assert!((latitude + 37.8136).abs() < 2e-6 && (longitude - 144.9631).abs() < 4e-6, "{latitude}, {longitude}");
+    assert_eq!(time.location_accuracy_m, Some(ACCURACY_STEPS_M[2]));
+
+    let before = app.remote_report().1;
+    let id = RemoteMessage { version: REMOTE_ACCURATE, command: 4 << 4 | 3, argument: 0 }.deployment_id();
+    app.phone_message(&TimeMessage {
+        unix_time: UNIX + 5,
+        timezone_minutes: 660,
+        location: None,
+        deployment_id: Some(id),
+    });
+    run(&mut app, &silence);
+    assert_eq!(app.mode(), crate::Mode::Fd);
+    assert_eq!(app.remote_report(), (Some(RemoteResult::ModeSet(crate::Mode::Fd)), before.wrapping_add(1)));
+}

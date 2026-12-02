@@ -171,7 +171,8 @@ command while `Set clock from all chimes` is on, and goes into the take's metada
 | 13 | 1 | Accuracy step, 1 to 15 as in [PHONE_REMOTE.md](PHONE_REMOTE.md#location-accuracy), or 0 for none |
 
 The reply is the same packet with kind 0x20. The X8 keeps the location for the next command
-only, so the phone sends it before each command.
+only, so the phone sends it before each command. A command refused because BAT DETECTOR is not
+open drops the location too.
 
 ### Results
 
@@ -207,7 +208,7 @@ can get.
   not see them.
 - The stock handler drops settings messages while the recorder's worker task is busy, such as
   while a take's files close. A status get can go unanswered for that time.
-- Cost: 1,032 bytes of the patch region and one hook site.
+- Cost: 1,048 bytes of the patch region and one hook site.
 
 ## The phone page
 

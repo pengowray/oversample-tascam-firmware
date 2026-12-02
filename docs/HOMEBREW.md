@@ -2365,7 +2365,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 66 test file: the phone remote's commands over Bluetooth (built 2026-12-03, not yet installed)
 
-`work/patch73/#PortaX8_0298.203` (B298, SHA-256 `2f3aeb7b…8ac856ca`). This file is B297 (Step 65) plus one
+`work/patch73/#PortaX8_0298.203` (B298, SHA-256 `86fb1323…dd506266`). This file is B297 (Step 65) plus one
 change; the checks of Steps 50 to 65 still apply. All the checks in `tools/x8patch.py` pass, and two builds give
 the same file. Not run on the unit,
 and not run with an AK-BT1 adapter: the owner does not have one yet.
@@ -2387,7 +2387,7 @@ and not run with an AK-BT1 adapter: the owner does not have one yet.
 - **The phone page.** The Bluetooth tab of the phone page is in the batchi-chime repository (`x8_bt.js`). It is
   not published yet.
 
-**Memory.** Patch region free: 1,848 bytes (1,032 fewer than B297). One new stock hook site, a call. Header
+**Memory.** Patch region free: 1,832 bytes (1,048 fewer than B297). One new stock hook site, a call. Header
 version 27.
 
 **What to check.** Without an adapter, only that nothing else changed:
