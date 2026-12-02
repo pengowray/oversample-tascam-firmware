@@ -68,6 +68,43 @@ and 4 more to ignore.
 - **Do not send** class 0xF0 commands 0x50 to 0x57. They upload data and the last one probably
   starts a firmware update.
 
+## Stock settings messages
+
+The stock handler knows 146 settings numbers. They were matched to the X8's menus from the range
+and default of each setting and the reference manual's option lists: 55 are confirmed from code,
+43 fit one menu item by range and default, 18 are guesses and 30 have no name (mostly POCKET
+STUDIO and internal jobs). The full table is in the author's `work/notes/bluetooth-settings.md`.
+The ones a remote needs most:
+
+- A value is the first 16-bit argument (offset 6) unless the row says otherwise. Arguments 2 and 3
+  follow at offsets 8 and 10.
+- Tracks and inputs count from 0.
+- A value outside a setting's range is limited to the range, not refused.
+- While the recorder's worker task is busy, a set is dropped without a reply.
+
+| Control | Message | Values |
+|---|---|---|
+| App choice | 0x0D04 | 0 LAUNCHER, 1 ASMR, 2 MANUAL, 3 MUSIC, 4 VOICE, 5 FIELD, 6 PODCAST, 7 TUNER, 8 METRONOME, 9 POCKET STUDIO |
+| Input gain for each track | 0x0B00 | six bytes at offsets 6 to 11, tracks 1 to 6, in 0.5 dB steps: 0 to 72 on inputs 1-2, 0 to 70 on inputs 3 to 6, 0 to 76 on EXT IN. A get returns 0x0B01 with each track's maximum, then 0x0B00, 8 bytes each |
+| GAIN LOW or HIGH | 0x0FF2 | argument 1 input 0 to 5, argument 2: 0 LOW, 1 HIGH |
+| Input select | 0x0A04 | argument 1 track, argument 2: 1 INPUT 1-2, 2 INPUT 3-4, 3 INPUT 5-6, 4 EXT IN, 5 USB. Stopped only |
+| MIC or LINE, inputs 3 to 6 | 0x0FF1 | argument 1 input 0 to 3, argument 2: 0 LINE, 1 MIC |
+| Phantom power, inputs 3 to 6 | 0x0FF0 | argument 1 input 0 to 3, argument 2: 0 off, 1 on |
+| Phantom voltage | 0x0F10 | 0 is 48 V, 1 is 24 V |
+| Low cut | 0x0A02 | argument 1 track, argument 2: 0 OFF, 1 40 Hz, 2 80 Hz, 3 120 Hz, 4 220 Hz, argument 3: 0 |
+| Limiter | 0x0A03 (or 0x0FF6) | argument 1 track, argument 2: 0 OFF, 1 LIMITER, 2 COMPRESSOR |
+| Auto gain | 0x0FF3 | argument 1 track, argument 2: 0 OFF, 1 ON |
+| Stereo link | 0x0A00 | argument 1 track 0 to 5, argument 2: 0 OFF, 1 ON |
+| Sample rate | 0x0101 | 0 44.1 kHz, 1 48 kHz, 3 96 kHz, 5 192 kHz (2 is 88.2 and 4 is 176.4, not on the menu) |
+| File format | 0x0F03 | 0 WAV, 1 MP3 |
+| Bit depth or bit rate | 0x0F01 | WAV: 0 16 bit, 1 24 bit, 2 32-bit float. MP3: 0 128, 1 192, 2 256, 3 320 kbps |
+| File format as one number | 0x0100 | sent by the X8 only: 0 WAV 16, 1 WAV 24, 2 WAV 32-bit float, 3 MP3 128, 4 MP3 192, 5 MP3 256, 6 MP3 320 |
+| REC PAUSE | 0x0F02 | 0 OFF, 1 ON |
+| Monitor mix | 0x0C03 level, 0x0C02 pan, 0x0C08 master level | argument 1 track 0 to 5, argument 2: level 0 to 127 (97 is 0 dB), pan 0 to 40 (20 is centre). 0x0C08 takes the level in argument 1 |
+| Speaker | 0x0F11 | 0 OFF, 1 ON |
+| Headphone volume | none found | no class '0' message stores or reports the volume control |
+| Record, stop, play | class 0x10 buttons | not class '0' |
+
 ## The bat messages (from B298)
 
 Three settings-class messages with numbers the stock firmware does not use. They carry the phone
@@ -168,7 +205,7 @@ on computers. iPhones have no Web Bluetooth, so they keep using sound.
 - Whether the X8 sends its whole state when a phone connects.
 - The byte order of text payloads (low byte first is assumed), which of the counter's two values
   is the take's elapsed time, and which status packet is the battery.
-- Names for most of the 146 settings.
+- Names for 48 of the 146 settings, and a message for the headphone volume.
 
 ## First checks when an AK-BT1 arrives
 
