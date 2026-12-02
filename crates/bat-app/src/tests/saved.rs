@@ -60,3 +60,19 @@ fn a_mode_the_host_does_not_offer_is_not_loaded() {
     assert!(new.load_settings(&saved));
     assert_eq!(new.mode(), Mode::Het);
 }
+
+#[test]
+fn the_saved_phone_code_is_given_only_while_the_switch_is_on() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    assert_eq!(crate::saved_phone_code(&app.saved_settings()), None);
+    assert_eq!(crate::saved_phone_code(&[0; 16]), None);
+    app.set_phone_code(*b"493817");
+    assert_eq!(crate::saved_phone_code(&app.saved_settings()), None);
+    app.set_phone_code_required(true);
+    let saved = app.saved_settings();
+    assert_eq!(crate::saved_phone_code(&saved), Some(*b"493817"));
+    let mut damaged = saved;
+    damaged[9] ^= 1;
+    assert_eq!(crate::saved_phone_code(&damaged), None);
+}

@@ -28,6 +28,19 @@ pub fn saved_cells_on_weak_usb(saved: &[u8; SAVED_BYTES]) -> Option<bool> {
     (saved[0] == VERSION && saved[SAVED_BYTES - 1] == check(saved)).then_some(saved[1] & 0x20 != 0)
 }
 
+/// The phone code in saved bytes that pass their check, if the Phone code switch was saved on:
+/// for a host that asks for the code before the app is built.
+pub fn saved_phone_code(saved: &[u8; SAVED_BYTES]) -> Option<[u8; 6]> {
+    let valid = saved[0] == VERSION && saved[SAVED_BYTES - 1] == check(saved);
+    let wanted = saved[2] & (HAS_CODE | CODE_REQUIRED) == HAS_CODE | CODE_REQUIRED;
+    if !(valid && wanted && saved[8..14].iter().all(u8::is_ascii_digit)) {
+        return None;
+    }
+    let mut code = [0; 6];
+    code.copy_from_slice(&saved[8..14]);
+    Some(code)
+}
+
 impl BatApp<'_> {
     /// The settings to keep across power-off, for [`load_settings`](Self::load_settings).
     #[inline(never)]

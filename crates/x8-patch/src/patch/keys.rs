@@ -129,6 +129,7 @@ unsafe fn on_message(msg: usize, via: Via) {
         // SAFETY: spare bytes of the settings record, loaded at start-up; only task 1 writes the copy.
         let saved = unsafe { ptr::read_volatile(stock::BAT_SETTINGS) };
         unsafe { (*super::state::BOOT_SETTINGS.0.get()).write(saved) };
+        super::bluetooth::set_link_code(bat_app::saved_phone_code(&saved));
         if let Some(on) = bat_app::saved_cells_on_weak_usb(&saved) {
             super::switches::set_cells_on_weak_usb(on);
         }

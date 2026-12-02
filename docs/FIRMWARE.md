@@ -166,7 +166,7 @@ The memory ranges and their sizes are in [HARDWARE.md](HARDWARE.md#memory-free-f
 ### The patch header
 
 The patch starts with a header, `X8_PATCH_HEADER` in `crates/x8-patch/src/patch.rs`: the magic
-`BATX`, a header version (27 at B298), the addresses of 42 entry points, the address of the logo screen's lower image
+`BATX`, a header version (28 at B298), the addresses of 44 entry points, the address of the logo screen's lower image
 handle and the y positions of that screen's two images, and a build number.
 `tools/x8patch.py` reads the entry points from the header, so the stock firmware's hook sites
 always point at the right functions after a rebuild. The build field is 0 in the ELF file;
@@ -186,7 +186,7 @@ value it expects, and it refuses the build if any site differs.
 | Function entry | The first 4 bytes of a stock function become a `b.w` to a patch function that does the whole job. | The bridge's USER SETTINGS slot getter (0x80D6A238). The patch's `slot_hook` reports slots 2 and 3 as holding a MANUAL preset. |
 | Fact | A stock word the patch's constants depend on is checked and left alone. | The layout word for 8-bit alpha images, which the bat tiles' icons use. |
 
-At B298 there are 44 hook sites: 2 pointer words, 3 tail calls, 36 calls and 3 function entries,
+At B298 there are 46 hook sites: 2 pointer words, 3 tail calls, 38 calls and 3 function entries,
 plus 1 fact that is only checked. The logo screen (from B259) also changes a handle literal and 3
 `movs` immediates, and the USB audio (from B263) 3 more `movs` immediates in `FUN_80df4a24`, the
 packet sizes of the 2-channel alternate settings.
@@ -302,7 +302,10 @@ Drawing uses `embedded-graphics` and `u8g2-fonts`.
   (`FUN_80d941d0`, `bl` at 0x80D9ACEA in `FUN_80d96f68`). It answers three message numbers of the
   patch's own, which carry the phone remote's commands over the AK-BT1 Bluetooth adapter, and
   passes every other refusal on. See [BLUETOOTH.md](BLUETOOTH.md) and
-  `crates/x8-patch/src/patch/bluetooth.rs`. Not run with an adapter.
+  `crates/x8-patch/src/patch/bluetooth.rs`. With `Phone code` on, `bluetooth_gate_hook` (`bl` at
+  0x80DE1534, the Bluetooth task's call to the packet reader) drops the phone's packets until one
+  unlocks the link with the code, and `bluetooth_connect_hook` (`bl` at 0x80DE0B2C) locks it again
+  for each connection. Not run with an adapter.
 - `hold_hook` (from B287, in `buttons.rs`) replaces task 1's call to the HOLD getter `FUN_80daca30` (`bl` at
   0x80D6CCF2), the check that turns a button press into the HOLD pop-up. For 1 s after the patch
   posts a press it answers that HOLD is off, so the phone remote starts and stops takes with HOLD on.

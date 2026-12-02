@@ -39,7 +39,7 @@ const LISTEN_S: u64 = 6;
 const RESULT_SHOWN_S: u64 = 5;
 
 /// What the phone asked for: the command in a chime's deployment ID (`chime::format`).
-pub use chime::format::{ListeningMode, REMOTE_ACCURATE, RemoteCommand, RemoteMessage, TimeMessage};
+pub use chime::format::{ListeningMode, REMOTE_ACCURATE, RemoteCommand, RemoteMessage, TimeMessage, remote_check};
 
 use crate::Mode;
 
@@ -393,7 +393,7 @@ impl Remote {
     }
 
     /// A phone command that the host received over a link, not as sound: its time is the time
-    /// at sample `now`. The phone code is not asked for: the owner chose to leave it out of this link.
+    /// at sample `now`. The phone code is not asked for here: the host asks for it once for the link.
     pub(crate) fn link_message(&mut self, message: &TimeMessage, now: u64) {
         self.use_message(message, now as i64, now, true, true);
     }

@@ -91,6 +91,13 @@ BUILDS = {
             # message numbers of its own there and passes every other refusal on
             # (docs/BLUETOOTH.md).
             ("refused remote settings message", 0x80D9ACEA, 0x80D941D0, "bluetooth_hook"),
+            # The Bluetooth task FUN_80de07f8 passes each decoded frame from the phone to the packet
+            # reader FUN_80d90d58(buffer, length, 1). With the Phone code switch on, the patch
+            # drops the frames until the phone unlocks the link (docs/BLUETOOTH.md).
+            ("Bluetooth frame to the packet reader", 0x80DE1534, 0x80D90D58, "bluetooth_gate_hook"),
+            # The same task calls FUN_80dcf490 when a phone has connected, its only caller. The
+            # patch locks the link again there.
+            ("Bluetooth phone connected", 0x80DE0B2C, 0x80DCF490, "bluetooth_connect_hook"),
             # The launcher's text bindings (out, binding, root), each called once
             # (work/notes/launcher.md sections 6 and 7).
             ("launcher title", 0x814A765C, 0x80F2326A, "title_hook"),
@@ -235,12 +242,13 @@ HEADER_FIELDS = ["magic", "version", "key_hook", "rec_key_hook", "touch_hook", "
                  "power_off_save_hook", "open_take_hook", "file_mask_hook", "guano_hook", "usb_init_hook",
                  "usb_alt_hook", "phantom_off_hook", "usb_reset_hook", "speaker_hook", "output_power_hook",
                  "hold_hook", "stamp_hook", "new_entry_hook", "set_clock_hook", "bluetooth_hook",
+                 "bluetooth_gate_hook", "bluetooth_connect_hook",
                  "logo_lower",
                  "logo_upper_y", "logo_lower_y", "build"]
-HEADER_FORMAT = "<4s47I"
+HEADER_FORMAT = "<4s49I"
 # The packer writes the update file's build number here, for the CPU test to show.
 BUILD_OFFSET = struct.calcsize(HEADER_FORMAT) - 4
-HEADER_VERSION = 27
+HEADER_VERSION = 28
 
 B_W, BL = 0x9000, 0xD000   # bits 15, 14 and 12 of the second halfword
 

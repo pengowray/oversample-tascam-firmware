@@ -486,6 +486,11 @@ pub const KIND_USB_SUPPLY: u16 = 8;
 /// `FUN_80d941d0(message, kind)`: sends a remote message back to the phone and the X8's own
 /// screens with `kind` in place of its own, which refuses it (Thumb address).
 pub const REMOTE_REFUSE: usize = 0x80d9_41d1;
+/// `FUN_80d90d58(buffer, length, source)`: reads the remote packets in a buffer; source 1 is
+/// Bluetooth (Thumb address).
+pub const REMOTE_READ: usize = 0x80d9_0d59;
+/// `FUN_80dcf490`: tells task 1 that a phone has connected over Bluetooth (Thumb address).
+pub const BLUETOOTH_CONNECTED: usize = 0x80dc_f491;
 /// `FUN_80de1cd4(packet, length, retry)`: sends a packet to the phone over Bluetooth, if one is
 /// connected (Thumb address).
 pub const BLUETOOTH_SEND: usize = 0x80de_1cd5;

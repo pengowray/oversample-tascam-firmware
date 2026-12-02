@@ -8,6 +8,7 @@ pub mod clock_record;
 pub mod entry_times;
 pub mod file_mask;
 pub mod handoff;
+pub mod link_lock;
 pub mod power_source;
 pub mod redraw;
 pub mod take_guano;

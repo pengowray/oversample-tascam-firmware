@@ -74,7 +74,7 @@ mod task;
 /// 192 kHz stereo over USB: the rate list, INPUT 3 and 4 into the USB ring, and the 8-channel guard.
 mod usb;
 
-use bluetooth::bluetooth_hook;
+use bluetooth::{bluetooth_connect_hook, bluetooth_gate_hook, bluetooth_hook};
 use buttons::hold_hook;
 use clock::set_clock_hook;
 use file_times::{new_entry_hook, stamp_hook};
@@ -157,6 +157,10 @@ pub struct Header {
     set_clock_hook: Handler,
     /// Replaces the remote settings handler's call that refuses a message.
     bluetooth_hook: Handler,
+    /// Replaces the Bluetooth task's call to the packet reader.
+    bluetooth_gate_hook: Handler,
+    /// Replaces the Bluetooth task's call that reports a new connection.
+    bluetooth_connect_hook: Handler,
     /// The handle that the logo screen's lower image item gets, and the y positions of its upper and
     /// lower items. tools/x8patch.py reads the lower item's height from the image.
     logo_lower: &'static &'static qt::QtImage,
@@ -171,7 +175,7 @@ pub struct Header {
 #[unsafe(link_section = ".header")]
 pub static X8_PATCH_HEADER: Header = Header {
     magic: *b"BATX",
-    version: 27,
+    version: 28,
     key_hook,
     rec_key_hook,
     touch_hook,
@@ -204,6 +208,8 @@ pub static X8_PATCH_HEADER: Header = Header {
     new_entry_hook,
     set_clock_hook,
     bluetooth_hook,
+    bluetooth_gate_hook,
+    bluetooth_connect_hook,
     logo_lower: &logo::LOWER_HANDLE,
     logo_upper_y: logo_pixels::UPPER_Y,
     logo_lower_y: logo_pixels::LOWER_Y,

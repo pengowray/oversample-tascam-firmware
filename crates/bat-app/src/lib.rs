@@ -47,8 +47,9 @@ pub use phone_time::{ClockState, PhoneTime};
 pub use player::{FileEntry, Player};
 pub use remote::{
     ListeningMode, REMOTE_ACCURATE, RecorderCommand, RemoteCommand, RemoteMessage, RemoteResult, TimeMessage,
+    remote_check,
 };
-pub use saved::{SAVED_BYTES, saved_cells_on_weak_usb};
+pub use saved::{SAVED_BYTES, saved_cells_on_weak_usb, saved_phone_code};
 pub use stages::Stage;
 
 /// Screen size in pixels.

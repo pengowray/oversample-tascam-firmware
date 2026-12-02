@@ -124,14 +124,47 @@ The ones a remote needs most:
 
 ## The bat messages (from B298)
 
-Three settings-class messages with numbers the stock firmware does not use. They carry the phone
-remote's commands ([PHONE_REMOTE.md](PHONE_REMOTE.md)) without sound. The phone code is not
-used: the owner chose to leave it out, although the link seems to have no pairing of its own (see
-"The link"). The `Phone remote` switch does not need to be on.
-BAT DETECTOR must be open for a command to be carried out.
+Four settings-class messages with numbers the stock firmware does not use. Three carry the phone
+remote's commands ([PHONE_REMOTE.md](PHONE_REMOTE.md)) without sound, and one unlocks the link
+with the phone code. The `Phone remote` switch does not need to be on. BAT DETECTOR must be open
+for a command to be carried out.
 
-On stock firmware and on bat firmware before B298, the X8 refuses all three as unknown (kind
+On stock firmware and on bat firmware before B298, the X8 refuses all four as unknown (kind
 0xA5).
+
+### The lock
+
+The link seems to have no pairing of its own (see "The link"), so the phone code guards it. While
+`Phone code` is on (SETTINGS, Phone tab):
+
+- Each connection starts locked. A locked X8 drops every packet from the phone, TASCAM's own
+  packets included, so TASCAM's app cannot control it.
+- Two packets get through a locked link, each only as the first packet of a write: a status get
+  (0x4240) and an unlock (0x4243). Anything after them in the same write is not read.
+- An unlock with the right check opens the link until the phone disconnects.
+- The X8 still sends its state (meters, file name and the rest) over a locked link.
+- The lock works whether or not a bat screen has been opened since power-on: until then the patch
+  uses the code saved at the last power-off.
+
+With `Phone code` off nothing is locked, as on stock firmware.
+
+Limits: the check has 16 bits, and someone who records a few unlocks can find the code by trying
+all 1,000,000 codes, as with the sound remote. The time of the last unlock is forgotten at
+power-off, so a recorded unlock works once more after the X8 has been off. One stock path skips
+the lock: in a state the stock code tests with `FUN_80daca02` (not identified, probably a
+power-saving state), the Bluetooth task itself turns a button packet into a wake-up event.
+
+### 0x4243, set: unlock
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 6 | 4 | The phone's time now: seconds since 1970-01-01 00:00 UTC |
+| 10 | 2 | The phone's offset from UTC in minutes, signed |
+| 12 | 2 | The check: the phone remote's check ([PHONE_REMOTE.md](PHONE_REMOTE.md#the-check-in-version-2)) made with version byte 2 and command byte 0xB7, which no chime has |
+
+The reply has kind 0x20 and a result at offset 6: 1 unlocked, 0 wrong code, 2 the time is not
+later than the last unlock's, 3 this X8 needs no code. Code 493817, time 1793000000 and offset
+660 give the packet `44 52 30 41 42 43 6a df 02 40 02 94 9d 3f`.
 
 ### 0x4240, get: status
 
@@ -140,7 +173,7 @@ The reply has kind 0x20 and:
 | Offset | Bytes | Content |
 |---|---|---|
 | 6 | 2 | Bat firmware build number, such as 298 |
-| 8 | 1 | Bit 0: BAT DETECTOR is open |
+| 8 | 1 | Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: this X8 needs the phone code |
 | 9 | 1 | Listening mode now: 1 HET, 2 COMB, 3 FD, 4 TE, 5 PITCH, 6 1:1. 0 before BAT DETECTOR has been opened |
 | 10 | 1 | The latest command's result (table below), 0 when there has been none |
 | 11 | 1 | A count of results, which goes up by 1 with each and wraps at 256 |
@@ -199,8 +232,12 @@ can get.
 ### How the firmware does it
 
 - The stock settings handler `FUN_80d96f68` ends with a call that refuses a message
-  (`FUN_80d941d0`, `bl` at 0x80D9ACEA). `bluetooth_hook` replaces that call. It answers the three
+  (`FUN_80d941d0`, `bl` at 0x80D9ACEA). `bluetooth_hook` replaces that call. It answers the four
   numbers and passes every other refusal on.
+- `bluetooth_gate_hook` replaces the Bluetooth task's call to the packet reader (`bl` at
+  0x80DE1534) and drops frames while the link is locked. `x8_patch::link_lock` decides, and has
+  the tests. `bluetooth_connect_hook` replaces the same task's call that reports a new connection
+  (`bl` at 0x80DE0B2C) and locks the link again.
 - The hook runs in task 1. It leaves a command in a few atomic words, and `run_bluetooth` hands
   it to the app from the context that runs the app, where a chime's command is handled too
   (`Remote::use_message`).
@@ -208,7 +245,7 @@ can get.
   not see them.
 - The stock handler drops settings messages while the recorder's worker task is busy, such as
   while a take's files close. A status get can go unanswered for that time.
-- Cost: 1,048 bytes of the patch region and one hook site.
+- Cost: 1,680 bytes of the patch region and three hook sites.
 
 ## The phone page
 
@@ -228,9 +265,13 @@ on computers. iPhones have no Web Bluetooth, so they keep using sound.
 ## First checks when an AK-BT1 arrives
 
 1. Does the phone page find "Portacapture X8" and connect? Does the phone ask to pair?
+   Check this with `Phone code` off first.
 2. On stock firmware or any bat build: do REC, HOME and MARK from the page act, and do the state,
    counter and meters follow the X8?
 3. On B298, with BAT DETECTOR open: does the status give build 298, and does each command give
    its result?
 4. With BAT DETECTOR closed: is a command answered with 0, and does TASCAM's own app still work
    as before?
+5. With `Phone code` on: does TASCAM's app stop controlling the X8, does the page unlock with the
+   code, and is the link locked again after a disconnect? Also straight after power-on, before a
+   bat screen has been opened.

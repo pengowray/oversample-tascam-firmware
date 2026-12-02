@@ -1,24 +1,23 @@
 //! Bat commands over Bluetooth, for a phone connected through the AK-BT1 adapter
 //! (docs/BLUETOOTH.md). The stock firmware reads the phone's packets in task 1 and refuses a
 //! settings message whose number it does not know. `bluetooth_hook` replaces that refusal's call
-//! and answers three numbers of its own. Not run on a unit: no AK-BT1 has been tried.
+//! and answers numbers of its own. Not run on a unit: no AK-BT1 has been tried.
+//!
+//! The link has no pairing, so with the Phone code switch on the patch locks it:
+//! `bluetooth_gate_hook` drops every packet from the phone until one unlocks the link with a
+//! check made from the phone code, and `bluetooth_connect_hook` locks it again for each new
+//! connection.
 
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage};
+use x8_patch::link_lock::{
+    COMMAND, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, PACKET_BYTES, SET, SETTINGS_CLASS, STATUS, UNLOCK, gate,
+};
 
 use super::state::{BAT_ACTIVE, PLAYBACK};
 use super::{patch_build, stock};
 
-/// The packet class of settings messages, whose number is 16 bits.
-const SETTINGS_CLASS: u8 = 0x30;
-/// The high byte of the three bat message numbers, 0x4240 to 0x4242. The low bytes:
-const NUMBER_HIGH: u8 = 0x42;
-const STATUS: u8 = 0x40;
-const COMMAND: u8 = 0x41;
-const LOCATION: u8 = 0x42;
-const SET: u8 = b'A';
-const GET: u8 = b'B';
 /// The kind of a packet from the X8.
 const FROM_X8: u8 = 0x20;
 /// What the stock senders pass as a plain packet's length: its 14 bytes and 4 more.
@@ -35,6 +34,62 @@ static LOCATION_WAITING: AtomicBool = AtomicBool::new(false);
 static REPORT: AtomicU32 = AtomicU32::new(0);
 static MODE: AtomicU32 = AtomicU32::new(0);
 
+// The phone code while the Phone code switch is on: 4 digits, then 2 digits and, in bit 16,
+// whether there is a code. Written by task 1 at start-up and then by the context running the
+// app; read by the Bluetooth task and task 1.
+static CODE: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+/// The phone has unlocked this connection. Written by the Bluetooth task only.
+static UNLOCKED: AtomicBool = AtomicBool::new(false);
+/// The time in the last unlock accepted, so that a recorded unlock does not work again.
+static LAST_UNLOCK: AtomicU32 = AtomicU32::new(0);
+
+/// Keep the code that locks the link, or None while the Phone code switch is off.
+pub(super) fn set_link_code(code: Option<[u8; 6]>) {
+    let [a, b, c, d, e, f] = code.unwrap_or([0; 6]);
+    CODE[0].store(u32::from_le_bytes([a, b, c, d]), Relaxed);
+    CODE[1].store(u32::from_le_bytes([e, f, code.is_some() as u8, 0]), Relaxed);
+}
+
+fn link_code() -> Option<[u8; 6]> {
+    let [a, b, c, d] = CODE[0].load(Relaxed).to_le_bytes();
+    let [e, f, on, _] = CODE[1].load(Relaxed).to_le_bytes();
+    (on != 0).then_some([a, b, c, d, e, f])
+}
+
+/// Replaces the Bluetooth task's call to the packet reader (`FUN_80d90d58(buffer, length, 1)`).
+/// While the link is locked, only a status get and an unlock are let through, each as the first
+/// packet of a write and without what follows it. An unlock's result goes into its offset 6,
+/// for task 1 to send back.
+pub(super) unsafe extern "C" fn bluetooth_gate_hook(buffer: usize, length: usize, source: usize, d: usize) -> usize {
+    let mut length = length;
+    if let Some(code) = link_code() {
+        // SAFETY: the Bluetooth task's buffer of decoded bytes, `length` long.
+        let frame = unsafe { core::slice::from_raw_parts_mut(buffer as *mut u8, length) };
+        let mut unlocked = UNLOCKED.load(Relaxed);
+        let mut last_unlock = LAST_UNLOCK.load(Relaxed);
+        let decision = gate(&code, frame, &mut unlocked, &mut last_unlock);
+        UNLOCKED.store(unlocked, Relaxed);
+        LAST_UNLOCK.store(last_unlock, Relaxed);
+        match decision {
+            Gate::All => {}
+            Gate::First => length = PACKET_BYTES,
+            Gate::Drop => return 0,
+        }
+    }
+    // SAFETY: the stock function this call went to, with its arguments.
+    let read: super::Handler = unsafe { core::mem::transmute(stock::REMOTE_READ) };
+    unsafe { read(buffer, length, source, d) }
+}
+
+/// Replaces the Bluetooth task's call that tells task 1 a phone has connected (`FUN_80dcf490`):
+/// each connection starts locked.
+pub(super) unsafe extern "C" fn bluetooth_connect_hook(a: usize, b: usize, c: usize, d: usize) -> usize {
+    UNLOCKED.store(false, Relaxed);
+    // SAFETY: the stock function this call went to, with its arguments.
+    let connected: super::Handler = unsafe { core::mem::transmute(stock::BLUETOOTH_CONNECTED) };
+    unsafe { connected(a, b, c, d) }
+}
+
 /// Whether BAT DETECTOR is open, so a command can be carried out.
 fn detector_open() -> bool {
     BAT_ACTIVE.load(Relaxed) && !PLAYBACK.load(Relaxed)
@@ -50,8 +105,11 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
         let words = [4, 8].map(|at| u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]));
         let reply = match (bytes[3], bytes[1]) {
             (STATUS, GET) => {
-                let open = detector_open() as u32;
-                Some([patch_build() << 16 | open << 8 | MODE.load(Relaxed), REPORT.load(Relaxed)])
+                // Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: a code is needed.
+                let coded = link_code().is_some();
+                let flags =
+                    detector_open() as u32 | ((coded && !UNLOCKED.load(Relaxed)) as u32) << 1 | (coded as u32) << 2;
+                Some([patch_build() << 16 | flags << 8 | MODE.load(Relaxed), REPORT.load(Relaxed)])
             }
             (COMMAND, SET) => {
                 let open = detector_open();
@@ -65,6 +123,9 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
                 }
                 Some([(open as u32) << 24, 0])
             }
+            // The gate has put the result at offset 6, unless no code is needed.
+            (UNLOCK, SET) if link_code().is_some() => Some(words),
+            (UNLOCK, SET) => Some([(NO_CODE_NEEDED as u32) << 24, 0]),
             (LOCATION, SET) => {
                 LOCATION_WORDS[0].store(words[0], Relaxed);
                 LOCATION_WORDS[1].store(words[1], Relaxed);
@@ -118,6 +179,7 @@ pub(super) fn run_bluetooth(app: &mut BatApp<'static>) {
             deployment_id: Some(remote.deployment_id()),
         });
     }
+    set_link_code(app.phone_code().filter(|_| app.phone_code_required()));
     let (result, count) = app.remote_report();
     let (code, mode) = result.map_or((0, 0), RemoteResult::code);
     REPORT.store(u32::from_be_bytes([code, count, mode, 0]), Relaxed);
