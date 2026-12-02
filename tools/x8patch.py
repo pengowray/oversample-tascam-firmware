@@ -86,6 +86,11 @@ BUILDS = {
             # The set-clock command (task 4's command 76, at 0x80dce468) calls FUN_80dfd8a6 to
             # write the date to the clock chip. Nothing else calls it.
             ("clock chip date set", 0x80DCE48A, 0x80DFD8A6, "set_clock_hook"),
+            # The remote settings handler FUN_80d96f68 ends with FUN_80d941d0(message, 0xA5 or
+            # 0xA2), which sends a refused message back to the phone. The patch answers three
+            # message numbers of its own there and passes every other refusal on
+            # (docs/BLUETOOTH.md).
+            ("refused remote settings message", 0x80D9ACEA, 0x80D941D0, "bluetooth_hook"),
             # The launcher's text bindings (out, binding, root), each called once
             # (work/notes/launcher.md sections 6 and 7).
             ("launcher title", 0x814A765C, 0x80F2326A, "title_hook"),
@@ -229,13 +234,13 @@ HEADER_FIELDS = ["magic", "version", "key_hook", "rec_key_hook", "touch_hook", "
                  "icon_height2_hook", "icon_height3_hook", "icon_width2_hook", "icon_width3_hook",
                  "power_off_save_hook", "open_take_hook", "file_mask_hook", "guano_hook", "usb_init_hook",
                  "usb_alt_hook", "phantom_off_hook", "usb_reset_hook", "speaker_hook", "output_power_hook",
-                 "hold_hook", "stamp_hook", "new_entry_hook", "set_clock_hook",
+                 "hold_hook", "stamp_hook", "new_entry_hook", "set_clock_hook", "bluetooth_hook",
                  "logo_lower",
                  "logo_upper_y", "logo_lower_y", "build"]
-HEADER_FORMAT = "<4s46I"
+HEADER_FORMAT = "<4s47I"
 # The packer writes the update file's build number here, for the CPU test to show.
 BUILD_OFFSET = struct.calcsize(HEADER_FORMAT) - 4
-HEADER_VERSION = 26
+HEADER_VERSION = 27
 
 B_W, BL = 0x9000, 0xD000   # bits 15, 14 and 12 of the second halfword
 

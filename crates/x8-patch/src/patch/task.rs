@@ -279,6 +279,7 @@ extern "C" fn dsp_task(_: isize) {
         apply_actions(app);
         apply_touches(app);
         // The clock first: a start chime's REC press waits until a clock set has finished.
+        super::bluetooth::run_bluetooth(app);
         run_clock(app);
         run_remote(app);
         super::cpu_log::take(app);
@@ -336,6 +337,7 @@ pub(super) extern "C" fn tick_work() {
     new_session(app);
     apply_actions(app);
     apply_touches(app);
+    super::bluetooth::run_bluetooth(app);
     run_clock(app);
     run_remote(app);
     super::cpu_log::take(app);

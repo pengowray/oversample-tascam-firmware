@@ -730,3 +730,45 @@ fn a_host_without_the_mute_switch_ignores_the_choice() {
     assert_eq!(run(&mut app, &press(*b"BATX\x01\x01\x01\x00", UNIX, 0.1, 1e-4)), [RecorderCommand::Start]);
     assert!(!app.mute_while_recording());
 }
+
+/// A command over Bluetooth is carried out without a chime, a code or the Phone remote switch,
+/// and its result is counted for the status reply.
+#[test]
+fn a_link_command_is_carried_out_and_reported() {
+    use chime::format::{REMOTE_ACCURATE, RemoteMessage, TimeMessage};
+    let mut storage = vec![0.0f32; SECOND];
+    let mut buffers = Box::new(Buffers::new());
+    let mut app = BatApp::new(FS, &mut storage, &mut buffers);
+    app.set_remote_available(true);
+    app.set_phone_code_required(true);
+    let message = |command: u8, argument: u8| TimeMessage {
+        unix_time: UNIX,
+        timezone_minutes: 600,
+        location: None,
+        deployment_id: Some(
+            RemoteMessage { version: REMOTE_ACCURATE, command: command << 4 | argument, argument: 0 }.deployment_id(),
+        ),
+    };
+    assert_eq!(app.remote_report(), (None, 0));
+    app.phone_message(&message(1, 0));
+    assert_eq!(app.take_remote_command(), Some(RecorderCommand::Start));
+    app.remote_result(RemoteResult::Started);
+    assert_eq!(app.remote_report(), (Some(RemoteResult::Started), 1));
+    assert_eq!(RemoteResult::Started.code(), (1, 0));
+    assert_eq!(RemoteResult::NoResponse.code(), (7, 0));
+    assert_eq!(RemoteResult::ClockFailed.code(), (11, 0));
+    assert_eq!(RemoteResult::ModeSet(crate::Mode::Fd).code(), (12, 3));
+    assert_eq!(RemoteResult::ModeNotOffered(crate::Mode::Pitch).code(), (13, 5));
+    assert_eq!(RemoteResult::CodeOld.code(), (16, 0));
+
+    // A command this build does not know is reported, not ignored.
+    app.phone_message(&message(9, 0));
+    assert_eq!(app.remote_report(), (Some(RemoteResult::Unknown), 2));
+}
+
+#[test]
+fn a_mode_has_the_listening_modes_code() {
+    for mode in ListeningMode::ALL {
+        assert_eq!(crate::Mode::from(mode).code() as u16, mode.code());
+    }
+}

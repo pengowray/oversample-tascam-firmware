@@ -9,6 +9,8 @@ mod audio;
 mod backlight;
 /// BAT DETECTOR's launcher glyph.
 mod bat_glyph;
+/// The phone remote's commands over the AK-BT1 Bluetooth adapter.
+mod bluetooth;
 /// Button presses the patch gives task 1, and the hook that lets them act with HOLD on.
 mod buttons;
 /// Sets the X8's clock from the phone's chimes, and keeps the phone's time for GUANO metadata.
@@ -72,6 +74,7 @@ mod task;
 /// 192 kHz stereo over USB: the rate list, INPUT 3 and 4 into the USB ring, and the 8-channel guard.
 mod usb;
 
+use bluetooth::bluetooth_hook;
 use buttons::hold_hook;
 use clock::set_clock_hook;
 use file_times::{new_entry_hook, stamp_hook};
@@ -152,6 +155,8 @@ pub struct Header {
     new_entry_hook: Handler,
     /// Replaces the set-clock command's call that writes the date to the clock chip.
     set_clock_hook: Handler,
+    /// Replaces the remote settings handler's call that refuses a message.
+    bluetooth_hook: Handler,
     /// The handle that the logo screen's lower image item gets, and the y positions of its upper and
     /// lower items. tools/x8patch.py reads the lower item's height from the image.
     logo_lower: &'static &'static qt::QtImage,
@@ -166,7 +171,7 @@ pub struct Header {
 #[unsafe(link_section = ".header")]
 pub static X8_PATCH_HEADER: Header = Header {
     magic: *b"BATX",
-    version: 26,
+    version: 27,
     key_hook,
     rec_key_hook,
     touch_hook,
@@ -198,6 +203,7 @@ pub static X8_PATCH_HEADER: Header = Header {
     stamp_hook,
     new_entry_hook,
     set_clock_hook,
+    bluetooth_hook,
     logo_lower: &logo::LOWER_HANDLE,
     logo_upper_y: logo_pixels::UPPER_Y,
     logo_lower_y: logo_pixels::LOWER_Y,

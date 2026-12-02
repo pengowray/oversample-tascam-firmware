@@ -45,7 +45,9 @@ use layout::{SNAP_H, SNAP_W, WF_H, WF_W};
 pub use level::AutoVolume;
 pub use phone_time::{ClockState, PhoneTime};
 pub use player::{FileEntry, Player};
-pub use remote::{ListeningMode, RecorderCommand, RemoteCommand, RemoteResult};
+pub use remote::{
+    ListeningMode, REMOTE_ACCURATE, RecorderCommand, RemoteCommand, RemoteMessage, RemoteResult, TimeMessage,
+};
 pub use saved::{SAVED_BYTES, saved_cells_on_weak_usb};
 pub use stages::Stage;
 
@@ -136,6 +138,13 @@ pub enum Mode {
     Pitch,
     /// The input as it is, unshifted (only audible sound is heard).
     Thru,
+}
+
+impl Mode {
+    /// The phone remote's number for this mode: the same as [`ListeningMode::code`].
+    pub const fn code(self) -> u8 {
+        self as u8 + 1
+    }
 }
 
 impl From<ListeningMode> for Mode {
@@ -1224,6 +1233,19 @@ impl<'a> BatApp<'a> {
     /// Tones heard, chimes read and chimes that failed, since the host started.
     pub fn remote_counts(&self) -> (u32, u32, u32) {
         self.remote.counts()
+    }
+
+    /// A phone command that the host received over Bluetooth, with the phone's time and, if it
+    /// sent one, its location. It is carried out as a command heard in a chime is, without the
+    /// phone code.
+    pub fn phone_message(&mut self, message: &TimeMessage) {
+        self.remote.link_message(message, self.samples);
+    }
+
+    /// The latest command result, and a count of results that wraps at 256, for a host that
+    /// reports them over Bluetooth.
+    pub fn remote_report(&self) -> (Option<RemoteResult>, u8) {
+        self.remote.latest_report()
     }
 
     /// A start or stop command from the phone that the host has not acted on yet.

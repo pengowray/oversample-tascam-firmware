@@ -1,0 +1,182 @@
+# Bluetooth remote: the AK-BT1 adapter
+
+How a phone controls the X8 through TASCAM's optional AK-BT1 Bluetooth adapter, and the three
+messages the bat firmware adds (from B298).
+
+**Status, 3 December 2026.** Everything here was read from firmware V2.03 and from u-blox's
+documents. None of it has been tried: the owner did not have an AK-BT1 when this was written.
+TASCAM's Portacapture Control app has not been read either. The evidence for each statement,
+with function addresses, is in the author's `work/notes/bluetooth.md` and
+`work/notes/bluetooth-messages.md`, which git ignores.
+
+## The link
+
+- The AK-BT1 holds a u-blox Bluetooth LE module. The X8 drives it with AT commands over a UART,
+  names it "Portacapture X8", and switches it to data mode.
+- In data mode the phone and the X8 exchange bytes through the module's serial port service
+  ([u-blox/sps](https://github.com/u-blox/sps)):
+
+| | UUID | Properties |
+|---|---|---|
+| Service | `2456e1b9-26e2-8f83-e744-f34f01e9d701` | |
+| FIFO, data both ways | `2456e1b9-26e2-8f83-e744-f34f01e9d703` | write, write without response, notify |
+| Credits, flow control | `2456e1b9-26e2-8f83-e744-f34f01e9d704` | write, write without response, notify |
+
+- Without flow control the phone turns on FIFO notifications only. With flow control it turns on
+  Credits notifications first, then FIFO. Both ends must make the same choice. Which one the
+  AK-BT1 expects is not known.
+- The adapter has a second use, timecode from an AtomX SYNC or UltraSync BLUE (the firmware's
+  "TCS" code). In that mode the X8 connects out to the timecode box, and no phone can control it.
+
+## Frames
+
+Each direction carries frames: a zero byte, the packet encoded with COBS (Consistent Overhead
+Byte Stuffing, which removes zero bytes), and another zero byte. A phone that sends bare packets
+is not understood.
+
+## Packets
+
+A packet is 14 bytes. Numbers are big-endian. The X8 sends 18 bytes for a plain packet: the 14
+and 4 more to ignore.
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 0 | 2 | `D` `R` |
+| 2 | 1 | Class |
+| 3 | 1 | Kind: `A` (0x41) set or do, `B` (0x42) get, 0x20 from the X8 |
+| 4 | 10 | Depends on the class |
+
+| Class | For | Layout from offset 4 |
+|---|---|---|
+| 0x10 | Button presses | A 16-bit button number: 0x08 HOME, 0x09 PLAY, 0x0B REC, 0x18 MARK |
+| 0x20 | Status | A command byte, then data. 0x00 transport state, 0x11 counter, 0x31 remaining time in seconds |
+| 0x30 | Settings | A 16-bit message number, then four 16-bit values. 146 numbers are known |
+| 0x40 | Files | A command byte, a 16-bit argument at offset 6 |
+| 0xF0 | Packets with a payload | A command byte; the payload's length at offset 12; the payload after the 14 bytes. 0x30 meters, 0x32 file name |
+
+- **Refusals.** The X8 refuses a packet by sending it back with the kind replaced: 0xA2 not
+  allowed now, 0xA5 unknown, 0xA9 and 0xAA payload errors.
+- **Keep-alive.** The X8 sends `D` `R` 0x20 0x22 0x80 as a question. Any class 0x20 packet from
+  the phone restarts its timer.
+- **Live state.** The X8 sends transport state, counter, meters, file name and remaining time
+  when they change, without being asked. Whether it sends them all when a phone connects is not
+  known, so a phone should ask.
+- **Transport state byte.** 0x10 stopped, 0x11 playing, 0x12 paused (a guess), 0x81 record
+  standby, 0x82 recording.
+- **No screen picture.** No packet carries one. TASCAM's app draws its own screens from these
+  packets, so it cannot show a bat screen.
+- **Do not send** class 0xF0 commands 0x50 to 0x57. They upload data and the last one probably
+  starts a firmware update.
+
+## The bat messages (from B298)
+
+Three settings-class messages with numbers the stock firmware does not use. They carry the phone
+remote's commands ([PHONE_REMOTE.md](PHONE_REMOTE.md)) without sound. The phone code is not
+used: the Bluetooth link has its own pairing. The `Phone remote` switch does not need to be on.
+BAT DETECTOR must be open for a command to be carried out.
+
+On stock firmware and on bat firmware before B298, the X8 refuses all three as unknown (kind
+0xA5).
+
+### 0x4240, get: status
+
+The reply has kind 0x20 and:
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 6 | 2 | Bat firmware build number, such as 298 |
+| 8 | 1 | Bit 0: BAT DETECTOR is open |
+| 9 | 1 | Listening mode now: 1 HET, 2 COMB, 3 FD, 4 TE, 5 PITCH, 6 1:1. 0 before BAT DETECTOR has been opened |
+| 10 | 1 | The latest command's result (table below), 0 when there has been none |
+| 11 | 1 | A count of results, which goes up by 1 with each and wraps at 256 |
+| 12 | 1 | The listening mode that result 12 or 13 is about, else 0 |
+| 13 | 1 | 0 |
+
+### 0x4241, set: command
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 6 | 4 | The phone's time now: seconds since 1970-01-01 00:00 UTC |
+| 10 | 2 | The phone's offset from UTC in minutes, signed |
+| 12 | 1 | Command: 1 start recording, 2 stop recording, 3 set clock, 4 listening mode |
+| 13 | 1 | Argument, 0 to 15. Start: 0 leaves `Mute while recording`, 1 turns it on, 2 turns it off. Listening mode: the mode's number |
+
+The reply has kind 0x20 and 1 at offset 6 when the command was taken, or 0 when BAT DETECTOR is
+not open. A taken command's result comes later: the phone gets the status until the count of
+results changes. Starting a take can need 5 s.
+
+The time is used as a chime's time is: it sets the clock for a set-clock command, or for any
+command while `Set clock from all chimes` is on, and goes into the take's metadata.
+
+### 0x4242, set: location
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 6 | 7 | The location as an AudioMoth chime packs it: 28 bits of latitude in millionths of a degree, then 28 bits of longitude in 2 millionths of a degree |
+| 13 | 1 | Accuracy step, 1 to 15 as in [PHONE_REMOTE.md](PHONE_REMOTE.md#location-accuracy), or 0 for none |
+
+The reply is the same packet with kind 0x20. The X8 keeps the location for the next command
+only, so the phone sends it before each command.
+
+### Results
+
+| Code | Meaning |
+|---|---|
+| 1 | Recording started |
+| 2 | It was already recording |
+| 3 | Recording stopped |
+| 4 | It was already stopped |
+| 5 | MANUAL's recording guide is on, so REC would open the guide |
+| 6 | A settings page is open in MANUAL, so the X8 ignores REC |
+| 7 | The recorder did not get there in 5 s |
+| 8 | The command or its argument is not known to this build |
+| 9 | Clock set |
+| 10 | A take is under way; the clock is set when it ends |
+| 11 | The clock could not be set |
+| 12 | Listening mode set |
+| 13 | This X8 does not offer that listening mode |
+
+The X8 also plays the phone remote's notes in the headphones and shows its notice, as for a
+command by sound. Codes 14 to 16 are the phone code's refusals, which only a command by sound
+can get.
+
+### How the firmware does it
+
+- The stock settings handler `FUN_80d96f68` ends with a call that refuses a message
+  (`FUN_80d941d0`, `bl` at 0x80D9ACEA). `bluetooth_hook` replaces that call. It answers the three
+  numbers and passes every other refusal on.
+- The hook runs in task 1. It leaves a command in a few atomic words, and `run_bluetooth` hands
+  it to the app from the context that runs the app, where a chime's command is handled too
+  (`Remote::use_message`).
+- Replies go out through the stock Bluetooth sender `FUN_80de1cd4`, so the X8's own screens do
+  not see them.
+- The stock handler drops settings messages while the recorder's worker task is busy, such as
+  while a take's files close. A status get can go unanswered for that time.
+- Cost: 1,032 bytes of the patch region and one hook site.
+
+## The phone page
+
+`x8_bt.js` in the [batchi-chime](https://github.com/pengowray/batchi-chime) repository frames and
+reads these packets and connects with Web Bluetooth, which Chrome and Edge have on Android and
+on computers. iPhones have no Web Bluetooth, so they keep using sound.
+
+## Not known yet
+
+- Whether the adapter wants flow control, and what pairing it asks of the phone.
+- Whether a message with an unused number reaches the refusal call that the hook replaces. The
+  decompiled handler says so; no unit has shown it.
+- Whether the X8 sends its whole state when a phone connects.
+- The byte order of text payloads (low byte first is assumed), which of the counter's two values
+  is the take's elapsed time, and which status packet is the battery.
+- Names for most of the 146 settings.
+
+## First checks when an AK-BT1 arrives
+
+1. Does the phone page find "Portacapture X8" and connect, with flow control off? If the link
+   connects but nothing arrives, try it on.
+2. On stock firmware or any bat build: do REC, HOME and MARK from the page act, and do the state,
+   counter and meters follow the X8?
+3. On B298, with BAT DETECTOR open: does the status give build 298, and does each command give
+   its result?
+4. With BAT DETECTOR closed: is a command answered with 0, and does TASCAM's own app still work
+   as before?

@@ -20,7 +20,7 @@ use core::f32::consts::TAU;
 use core::mem::MaybeUninit;
 
 use crate::phone_time::Reading;
-use chime::format::{REMOTE_CODE_DIGITS, TimeMessage};
+use chime::format::REMOTE_CODE_DIGITS;
 use chime::{Decoder, Event};
 
 const CARRIER_HZ: f32 = chime::format::CARRIER_HZ as f32;
@@ -39,7 +39,7 @@ const LISTEN_S: u64 = 6;
 const RESULT_SHOWN_S: u64 = 5;
 
 /// What the phone asked for: the command in a chime's deployment ID (`chime::format`).
-pub use chime::format::{ListeningMode, RemoteCommand, RemoteMessage};
+pub use chime::format::{ListeningMode, REMOTE_ACCURATE, RemoteCommand, RemoteMessage, TimeMessage};
 
 use crate::Mode;
 
@@ -50,8 +50,9 @@ pub enum RecorderCommand {
     Stop,
 }
 
-/// What came of a command.
+/// What came of a command. The order is part of the Bluetooth format: see [`RemoteResult::code`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub enum RemoteResult {
     Started,
     AlreadyRecording,
@@ -86,6 +87,18 @@ pub enum RemoteResult {
 }
 
 impl RemoteResult {
+    /// The number that stands for this result over Bluetooth (its place in the list above,
+    /// from 1), and the code of the listening mode it is about, or 0 (docs/BLUETOOTH.md).
+    pub fn code(self) -> (u8, u8) {
+        let mode = match self {
+            RemoteResult::ModeSet(mode) | RemoteResult::ModeNotOffered(mode) => mode.code(),
+            _ => 0,
+        };
+        // SAFETY: a `repr(u8)` enum starts with its discriminant, as a u8.
+        let place = unsafe { *(&raw const self).cast::<u8>() };
+        (place + 1, mode)
+    }
+
     fn beep(self) -> [(f32, u32); 2] {
         match self {
             RemoteResult::Started | RemoteResult::AlreadyRecording => [(880.0, NOTE_MS), (1_320.0, NOTE_MS)],
@@ -153,6 +166,8 @@ pub(crate) struct Remote {
     /// A clock command was read, and its outcome has not been reported yet.
     pub(crate) clock_pending: bool,
     result: Option<(RemoteResult, u64)>,
+    /// How many results there have been, so that a link can tell a new one from the last.
+    reports: u8,
     beep: Beep,
 }
 
@@ -183,6 +198,7 @@ impl Remote {
             pending_mute: None,
             clock_pending: false,
             result: None,
+            reports: 0,
             beep: Beep::new(),
         }
     }
@@ -341,29 +357,45 @@ impl Remote {
                     }
                     return;
                 }
-                if !same_time {
-                    // The decoder counts samples from when it was built; the time since the
-                    // chime started is the same in both counts.
-                    let start_sample = now as i64 - (chime.end_sample as i64 - chime.start_sample);
-                    let sets_clock = command == Some(RemoteCommand::SetClock);
-                    self.reading = Some((Reading::new(&message, start_sample, now), sets_clock));
-                }
-                if remote.is_some() {
-                    match command {
-                        Some(RemoteCommand::Start) => self.pending = Some(RecorderCommand::Start),
-                        Some(RemoteCommand::StartWithMute(mute)) => {
-                            self.pending_mute = Some(mute);
-                            self.pending = Some(RecorderCommand::Start);
-                        }
-                        Some(RemoteCommand::Stop) => self.pending = Some(RecorderCommand::Stop),
-                        Some(RemoteCommand::SetClock) => self.clock_pending = true,
-                        Some(RemoteCommand::Listen(mode)) => self.pending_mode = Some(mode),
-                        None => self.report(RemoteResult::Unknown, now),
-                    }
-                }
+                // The decoder counts samples from when it was built; the time since the chime
+                // started is the same in both counts.
+                let start_sample = now as i64 - (chime.end_sample as i64 - chime.start_sample);
+                self.use_message(&message, start_sample, now, !same_time, remote.is_some());
             }
             Event::Unreadable(_) => self.chimes_failed += 1,
         }
+    }
+
+    /// Keep a message's time and location if `keep_time`, and queue its command for the app
+    /// and the host to carry out if `act`. The message's time is the time at `start_sample`.
+    /// Not inlined: a chime and a link both end here.
+    #[inline(never)]
+    fn use_message(&mut self, message: &TimeMessage, start_sample: i64, now: u64, keep_time: bool, act: bool) {
+        let command = message.remote().and_then(RemoteMessage::command);
+        if keep_time {
+            let sets_clock = command == Some(RemoteCommand::SetClock);
+            self.reading = Some((Reading::new(message, start_sample, now), sets_clock));
+        }
+        if !act {
+            return;
+        }
+        match command {
+            Some(RemoteCommand::Start) => self.pending = Some(RecorderCommand::Start),
+            Some(RemoteCommand::StartWithMute(mute)) => {
+                self.pending_mute = Some(mute);
+                self.pending = Some(RecorderCommand::Start);
+            }
+            Some(RemoteCommand::Stop) => self.pending = Some(RecorderCommand::Stop),
+            Some(RemoteCommand::SetClock) => self.clock_pending = true,
+            Some(RemoteCommand::Listen(mode)) => self.pending_mode = Some(mode),
+            None => self.report(RemoteResult::Unknown, now),
+        }
+    }
+
+    /// A phone command that the host received over a link, not as sound: its time is the time
+    /// at sample `now`. The phone code is not asked for, because the link has its own pairing.
+    pub(crate) fn link_message(&mut self, message: &TimeMessage, now: u64) {
+        self.use_message(message, now as i64, now, true, true);
     }
 
     /// Why a chime is not used, while the code is required: it has no phone command, the
@@ -413,8 +445,14 @@ impl Remote {
     }
 
     pub(crate) fn report(&mut self, result: RemoteResult, now: u64) {
+        self.reports = self.reports.wrapping_add(1);
         self.result = Some((result, now + RESULT_SHOWN_S * self.rate_hz as u64));
         self.beep.start(result.beep(), self.rate_hz);
+    }
+
+    /// The latest result, and how many there have been (a count that wraps at 256).
+    pub(crate) fn latest_report(&self) -> (Option<RemoteResult>, u8) {
+        (self.result.map(|(result, _)| result), self.reports)
     }
 
     /// The result to show at sample `now`.

@@ -20,10 +20,9 @@ Units with other hardware versions have not been tested. See "Hardware version" 
 the [firmware map](#firmware-map-v203-in-progress).
 
 **Bluetooth.** The owner does not have TASCAM's optional AK-BT1 Bluetooth adapter,
-and nothing has been tested with it. The stock firmware's Bluetooth remote code
-(`FUN_80d96f68`) reads the transport state and the recorded time. This suggests
-that TASCAM's app could start and stop takes while the bat screen is open, as an
-alternative to the phone remote in Step 21. This has not been tested.
+and nothing has been tested with it (one was on order on 3 December 2026). The stock
+firmware's Bluetooth remote protocol has been read, and B298 (Step 66) adds the phone
+remote's commands to it: see [BLUETOOTH.md](BLUETOOTH.md).
 
 **Files in `work/`.** Paths that start with `work/`, such as the update files
 built for each step and `work/notes/`, are in the author's local `work/` folder,
@@ -2363,6 +2362,41 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
+
+## Step 66 test file: the phone remote's commands over Bluetooth (built 2026-12-03, not yet installed)
+
+`work/patch73/#PortaX8_0298.203` (B298, SHA-256 `2f3aeb7b…8ac856ca`). This file is B297 (Step 65) plus one
+change; the checks of Steps 50 to 65 still apply. All the checks in `tools/x8patch.py` pass, and two builds give
+the same file. Not run on the unit,
+and not run with an AK-BT1 adapter: the owner does not have one yet.
+
+- **What it adds.** A phone connected through the AK-BT1 can send the phone remote's commands (start, stop, set
+  clock, listening mode, with the phone's time and location) as Bluetooth packets, and gets each command's result
+  back. [BLUETOOTH.md](BLUETOOTH.md) has the packet formats. The phone code and the `Phone remote` switch are not
+  used for these commands. BAT DETECTOR must be open.
+- **How.** The stock remote settings handler `FUN_80d96f68` refuses a message number it does not know with
+  `FUN_80d941d0` (`bl` at 0x80D9ACEA). `bluetooth_hook` replaces that call, answers message numbers 0x4240 to
+  0x4242, and passes every other refusal on. The hook runs in task 1 and leaves the command in atomic words;
+  `run_bluetooth` hands it to the app from the context that runs the app. Replies go out through the stock
+  Bluetooth sender `FUN_80de1cd4`.
+- **Shared with sound.** `Remote::use_message` in the app now handles a command from a chime and from Bluetooth,
+  so the notes, the notice and the results are the same for both.
+- **Not known.** Whether an unused message number reaches the refusal call (read from the decompiled handler
+  only), and everything about the adapter itself: pairing, flow control, what it sends on connecting.
+- **The phone page.** The Bluetooth tab of the phone page is in the batchi-chime repository (`x8_bt.js`). It is
+  not published yet.
+
+**Memory.** Patch region free: 1,848 bytes (1,032 fewer than B297). One new stock hook site, a call. Header
+version 27.
+
+**What to check.** Without an adapter, only that nothing else changed:
+
+1. **Starts.** Does B298 install and start, and does BAT DETECTOR open and play as B297 did?
+2. **Phone remote by sound.** Do Start recording, Stop recording, Set X8 clock and a listening mode still work
+   from the phone page, with the same notes and notices?
+3. **Phone code.** With `Phone code` on, is a command without the code still refused?
+
+With an AK-BT1, the checks at the end of [BLUETOOTH.md](BLUETOOTH.md).
 
 ## Step 65 test file: a tap on a locked bat screen shows the HOLD pop-up (built 2026-12-02, not yet installed)
 

@@ -104,6 +104,7 @@ The tests run on the computer: `cargo test --workspace`.
   hooks into the stock firmware, and how to build, install and go back to stock.
 - [docs/HOMEBREW.md](docs/HOMEBREW.md): the firmware map, with addresses, and a log of every build.
 - [docs/PHONE_REMOTE.md](docs/PHONE_REMOTE.md): the phone remote's format.
+- [docs/BLUETOOTH.md](docs/BLUETOOTH.md): the AK-BT1 Bluetooth adapter's protocol, and the bat commands over it (untested).
 - [docs/FEASIBILITY.md](docs/FEASIBILITY.md): the original feasibility study.
 
 `Tascam_X8_official/` (TASCAM's files) and `work/` (unpacked images and built update files) are

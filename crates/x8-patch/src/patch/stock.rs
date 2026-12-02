@@ -483,3 +483,9 @@ pub const MSG_POWER_SOURCE: usize = 0xf20;
 /// Input event kinds: 3 the cell level, 8 the USB supply check (value 0: below 1.5 A).
 pub const KIND_CELL_LEVEL: u16 = 3;
 pub const KIND_USB_SUPPLY: u16 = 8;
+/// `FUN_80d941d0(message, kind)`: sends a remote message back to the phone and the X8's own
+/// screens with `kind` in place of its own, which refuses it (Thumb address).
+pub const REMOTE_REFUSE: usize = 0x80d9_41d1;
+/// `FUN_80de1cd4(packet, length, retry)`: sends a packet to the phone over Bluetooth, if one is
+/// connected (Thumb address).
+pub const BLUETOOTH_SEND: usize = 0x80de_1cd5;

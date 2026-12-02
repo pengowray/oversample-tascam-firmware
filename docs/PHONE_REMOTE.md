@@ -227,6 +227,10 @@ whatever their check and time, and every chime's time and location are used as b
 
 ## What the X8 sends back
 
+From B298 the same commands can also go over the AK-BT1 Bluetooth adapter, with the result sent
+back to the phone: see [BLUETOOTH.md](BLUETOOTH.md). The rest of this section is about commands
+by sound.
+
 Only sounds in the headphones and a notice on the main screen for 5 s: two rising notes when it
 started recording, two falling notes when it stopped, one high note when it set its clock (or will
 set it after the take) or changed the listening mode, and one low note when it could not do what
