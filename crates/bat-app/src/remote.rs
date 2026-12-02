@@ -393,7 +393,7 @@ impl Remote {
     }
 
     /// A phone command that the host received over a link, not as sound: its time is the time
-    /// at sample `now`. The phone code is not asked for, because the link has its own pairing.
+    /// at sample `now`. The phone code is not asked for: the owner chose to leave it out of this link.
     pub(crate) fn link_message(&mut self, message: &TimeMessage, now: u64) {
         self.use_message(message, now as i64, now, true, true);
     }

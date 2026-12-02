@@ -2382,7 +2382,8 @@ and not run with an AK-BT1 adapter: the owner does not have one yet.
 - **Shared with sound.** `Remote::use_message` in the app now handles a command from a chime and from Bluetooth,
   so the notes, the notice and the results are the same for both.
 - **Not known.** Whether an unused message number reaches the refusal call (read from the decompiled handler
-  only), and everything about the adapter itself: pairing, flow control, what it sends on connecting.
+  only), and whether the adapter asks for pairing. TASCAM's Android app, read on 2026-12-03, makes no pairing
+  call, so any phone in range can probably send these commands while the X8's Bluetooth is on.
 - **The phone page.** The Bluetooth tab of the phone page is in the batchi-chime repository (`x8_bt.js`). It is
   not published yet.
 

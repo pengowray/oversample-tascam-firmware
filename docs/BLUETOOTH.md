@@ -4,10 +4,12 @@ How a phone controls the X8 through TASCAM's optional AK-BT1 Bluetooth adapter, 
 messages the bat firmware adds (from B298).
 
 **Status, 3 December 2026.** Everything here was read from firmware V2.03 and from u-blox's
-documents. None of it has been tried: the owner did not have an AK-BT1 when this was written.
-TASCAM's Portacapture Control app has not been read either. The evidence for each statement,
+documents, and checked against TASCAM's Portacapture Control app for Android (version 2.0.0),
+whose code was read but not run. None of it has been tried: the owner did not have an AK-BT1
+when this was written. The evidence for each statement,
 with function addresses, is in the author's `work/notes/bluetooth.md` and
-`work/notes/bluetooth-messages.md`, which git ignores.
+`work/notes/bluetooth-messages.md`, and what the app does is in `work/notes/bluetooth-app.md`.
+Git ignores all three.
 
 ## The link
 
@@ -22,9 +24,15 @@ with function addresses, is in the author's `work/notes/bluetooth.md` and
 | FIFO, data both ways | `2456e1b9-26e2-8f83-e744-f34f01e9d703` | write, write without response, notify |
 | Credits, flow control | `2456e1b9-26e2-8f83-e744-f34f01e9d704` | write, write without response, notify |
 
-- Without flow control the phone turns on FIFO notifications only. With flow control it turns on
-  Credits notifications first, then FIFO. Both ends must make the same choice. Which one the
-  AK-BT1 expects is not known.
+- TASCAM's app always uses flow control. It turns on Credits notifications, then FIFO
+  notifications, then writes the byte 0xFE to Credits: the number of packets it can take. It sends
+  nothing until the X8's first Credits notification arrives. Each packet sent uses one of the
+  credits the other end gave. When the app has 0x7F or fewer of its own left, it writes 0x7F to
+  Credits.
+- The app writes with response, and joins the packets it has queued in 50 ms into one write.
+- The app finds the X8 by its exact name, "Portacapture X8" (or "Portacapture X6"), and makes no
+  pairing call. So any phone in range can probably connect and control the X8 while its
+  Bluetooth is on. This has not been tried.
 - The adapter has a second use, timecode from an AtomX SYNC or UltraSync BLUE (the firmware's
   "TCS" code). In that mode the X8 connects out to the timecode box, and no phone can control it.
 
@@ -48,6 +56,7 @@ and 4 more to ignore.
 
 | Class | For | Layout from offset 4 |
 |---|---|---|
+| 0x00 | Requests for everything | A command byte: 0x1E send all status, 0x15 send all settings, 0x1F stop sending, 0x20 start sending again |
 | 0x10 | Button presses | A 16-bit button number: 0x08 HOME, 0x09 PLAY, 0x0B REC, 0x18 MARK |
 | 0x20 | Status | A command byte, then data. 0x00 transport state, 0x11 counter, 0x31 remaining time in seconds |
 | 0x30 | Settings | A 16-bit message number, then four 16-bit values. 146 numbers are known |
@@ -57,12 +66,20 @@ and 4 more to ignore.
 - **Refusals.** The X8 refuses a packet by sending it back with the kind replaced: 0xA2 not
   allowed now, 0xA5 unknown, 0xA9 and 0xAA payload errors.
 - **Keep-alive.** The X8 sends `D` `R` 0x20 0x22 0x80 as a question. Any class 0x20 packet from
-  the phone restarts its timer.
+  the phone restarts its timer. TASCAM's app never answers it.
 - **Live state.** The X8 sends transport state, counter, meters, file name and remaining time
-  when they change, without being asked. Whether it sends them all when a phone connects is not
-  known, so a phone should ask.
-- **Transport state byte.** 0x10 stopped, 0x11 playing, 0x12 paused (a guess), 0x81 record
-  standby, 0x82 recording.
+  when they change, without being asked. On connecting, TASCAM's app asks for each of them and
+  then for all status and all settings (class 0x00 commands 0x1E and 0x15), in one write.
+- **Counter.** Status 0x11: the counter in seconds at offset 6, the file's length at offset 10.
+- **Meters.** Payload bytes 0 to 5 are inputs 1 to 6, with bit 7 set for an overload; bytes 6 to
+  11 are tracks 1 to 6. Offsets 6 and 7 of the packet are the stereo output's left and right.
+  Levels are 0 to 99 after masking with 0x7F.
+- **Battery.** Status 0x20, sub-command 0x05: the byte at offset 7 is 0 to 8, in eighths of full,
+  or 9 on USB power.
+- **Text.** UTF-16, low byte first.
+- **Transport state byte.** 0x10 stopped, 0x11 playing, 0x12 paused (a guess), 0x13 and 0x14
+  searching forward and back, 0x81 record standby, 0x82 recording, 0x88 to 0x8A the recording
+  guide's pages.
 - **No screen picture.** No packet carries one. TASCAM's app draws its own screens from these
   packets, so it cannot show a bat screen.
 - **Do not send** class 0xF0 commands 0x50 to 0x57. They upload data and the last one probably
@@ -109,7 +126,8 @@ The ones a remote needs most:
 
 Three settings-class messages with numbers the stock firmware does not use. They carry the phone
 remote's commands ([PHONE_REMOTE.md](PHONE_REMOTE.md)) without sound. The phone code is not
-used: the Bluetooth link has its own pairing. The `Phone remote` switch does not need to be on.
+used: the owner chose to leave it out, although the link seems to have no pairing of its own (see
+"The link"). The `Phone remote` switch does not need to be on.
 BAT DETECTOR must be open for a command to be carried out.
 
 On stock firmware and on bat firmware before B298, the X8 refuses all three as unknown (kind
@@ -199,18 +217,16 @@ on computers. iPhones have no Web Bluetooth, so they keep using sound.
 
 ## Not known yet
 
-- Whether the adapter wants flow control, and what pairing it asks of the phone.
+- Whether the adapter itself asks for pairing. TASCAM's app makes no pairing call.
 - Whether a message with an unused number reaches the refusal call that the hook replaces. The
   decompiled handler says so; no unit has shown it.
-- Whether the X8 sends its whole state when a phone connects.
-- The byte order of text payloads (low byte first is assumed), which of the counter's two values
-  is the take's elapsed time, and which status packet is the battery.
-- Names for 48 of the 146 settings, and a message for the headphone volume.
+- What the X8 does when its keep-alive goes unanswered, and the largest write the adapter takes.
+- Names for some of the 146 settings (the app's code names about 110), and a message for the
+  headphone volume.
 
 ## First checks when an AK-BT1 arrives
 
-1. Does the phone page find "Portacapture X8" and connect, with flow control off? If the link
-   connects but nothing arrives, try it on.
+1. Does the phone page find "Portacapture X8" and connect? Does the phone ask to pair?
 2. On stock firmware or any bat build: do REC, HOME and MARK from the page act, and do the state,
    counter and meters follow the X8?
 3. On B298, with BAT DETECTOR open: does the status give build 298, and does each command give
