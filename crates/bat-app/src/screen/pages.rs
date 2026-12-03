@@ -67,12 +67,12 @@ pub(super) const SPEAKER_MUTED_LOW_LINES: [&str; 2] =
 pub(super) const PAUSE_OFF_LINES: [&str; 2] = ["Pausing is off.", "STOP ends the take."];
 pub(super) const CLOCK_FROM_REMOTE_STATE: [&str; 2] =
     ["Only the phone's \"Set X8 clock\" sets the clock", "Start, Stop and mode chimes also set the clock"];
-pub(super) const CODE_NAME: &str = "Phone code";
+pub(super) const CODE_NAME: &str = "Remote code";
 /// The on line is short, because the code is at its right.
 pub(super) const CODE_STATE: [&str; 2] = ["The X8 obeys commands from any phone", "Phone commands need a code"];
 /// On the main screen when a command was refused: what is wrong, then [`CODE_FIX_LINES`], then
 /// the code, grouped as on the Phone page.
-pub(super) const CODE_NEEDED_LINE: &str = "Phone page needs the X8's code.";
+pub(super) const CODE_NEEDED_LINE: &str = "Phone page needs the remote code.";
 pub(super) const CODE_WRONG_LINE: &str = "Phone page has a different code.";
 /// The QR code holds the code while the code is required (`qr.rs`).
 pub(super) const CODE_FIX_LINES: [&str; 2] =
@@ -105,7 +105,7 @@ pub(super) const GUANO_HELP: &str = "Bat analysis apps read GUANO. Most audio ap
 /// Beside the QR code on the Phone page.
 pub(super) const QR_HEADING: &str = "Phone page";
 pub(super) const QR_HELP: [&str; 2] = ["Plays the chimes.", "Scan with the phone"];
-/// In place of the second line while the QR code holds the phone code.
+/// In place of the second line while the QR code holds the remote code.
 pub(super) const QR_HELP_WITH_CODE: &str = "Scan to give the phone the code";
 /// The clock command and the listening modes, on the remote panel's last line.
 const LAST_SET_CLOCK: &str = "Set clock";
@@ -254,7 +254,7 @@ pub(super) fn phone(app: &BatApp, fb: Fb) {
         switch_panel(fb, PHONE_CLOCK, CLOCK_FROM_REMOTE_NAME, &[line], app.clock_from_remote(), selected);
     }
     let card = qr_card(app.remote_available());
-    // With a phone code in use, the QR code holds it, and the phone page takes it from there.
+    // With a remote code in use, the QR code holds it, and the phone page takes it from there.
     let code = if app.remote_available() { app.remote.code_shown() } else { None };
     qr_code(fb, card, &qr::rows(code));
     let y = card.top_left.y;
@@ -437,7 +437,7 @@ pub(crate) fn lines_with_widths() -> std::vec::Vec<(std::string::String, i32, i3
     }
     add(&SMALL, CHIME_TEST_HELP, phone_time(true).size.width as i32 - 20 - ARROW_ROOM);
     add(&BODY_BOLD, CHIME_TEST_NAME, phone_time(true).size.width as i32 - 20 - ARROW_ROOM);
-    // The phone code's on line ends before the code, which is at most this wide.
+    // The remote code's on line ends before the code, which is at most this wide.
     let code_width = width(&BIG, "888 888");
     add(&SMALL, CODE_STATE[1], PHONE_CODE_RIGHT - code_width - 8 - 16);
     // In the Phone page's 40 px panels the line is beside the switch, not under it.

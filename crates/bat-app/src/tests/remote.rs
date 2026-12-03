@@ -85,7 +85,7 @@ fn run(app: &mut BatApp, x: &[f32]) -> Vec<RecorderCommand> {
     commands
 }
 
-/// An app with the phone remote on and the phone code not required, as it is by default.
+/// An app with the phone remote on and the remote code not required, as it is by default.
 fn remote_app<'a>(storage: &'a mut [f32], buffers: &'a mut Buffers) -> BatApp<'a> {
     let mut app = BatApp::new(FS, storage, buffers);
     app.set_remote_available(true);
@@ -381,7 +381,7 @@ fn coded(command: crate::RemoteCommand, code: &[u8; 6], unix: u32) -> [u8; 8] {
     command.coded_deployment_id(code, unix, 600)
 }
 
-/// An app with the phone remote on and the phone code required.
+/// An app with the phone remote on and the remote code required.
 fn coded_app<'a>(storage: &'a mut [f32], buffers: &'a mut Buffers) -> BatApp<'a> {
     let mut app = remote_app(storage, buffers);
     app.set_phone_code(CODE);
@@ -627,7 +627,7 @@ fn only_a_command_made_with_the_code_gives_the_phone_time() {
     }
 }
 
-/// The code is made when the Phone code switch is first turned on, from the input heard until
+/// The code is made when the Remote code switch is first turned on, from the input heard until
 /// then, and is kept when the switch is turned off and on again.
 #[test]
 fn the_code_is_made_once_from_the_input() {
@@ -658,7 +658,7 @@ fn the_code_is_made_once_from_the_input() {
     assert!(codes[0] != codes[1] && codes[1] != codes[2] && codes[0] != codes[2], "{codes:?}");
 }
 
-/// The Phone page shows the code only while the Phone code switch is on.
+/// The Phone page shows the code only while the Remote code switch is on.
 #[test]
 fn the_phone_page_shows_the_code_while_it_is_in_force() {
     let mut storage = vec![0.0f32; SECOND];

@@ -5,7 +5,7 @@
 //! the tone in the spectrum its analysis already makes, which costs one comparison per
 //! spectrum column. The tone wakes the decoders for long enough to read a chime.
 //!
-//! While the Phone code switch is on, the app acts only on a command whose check was made from
+//! While the Remote code switch is on, the app acts only on a command whose check was made from
 //! the 6-digit code on the Phone page (format version 2, in `docs/PHONE_REMOTE.md`), and uses
 //! no other chime's time or location on the main screen. The switch is off by default.
 //!
@@ -77,7 +77,7 @@ pub enum RemoteResult {
     ModeSet(Mode),
     /// This host does not offer the mode, so nothing changed.
     ModeNotOffered(Mode),
-    /// The phone code is required, and the command has no check: nothing was done.
+    /// The remote code is required, and the command has no check: nothing was done.
     CodeNeeded,
     /// The command's check was made from another code: nothing was done.
     CodeWrong,
@@ -147,7 +147,7 @@ pub(crate) struct Remote {
     pub(crate) last: Option<LastCommand>,
     /// The time in the latest command's chime, so its reading on the other input is ignored.
     last_unix: u32,
-    /// The phone code, as 6 ASCII digits: made the first time the Phone code switch is turned
+    /// The remote code, as 6 ASCII digits: made the first time the Remote code switch is turned
     /// on, and kept until the host is turned off.
     pub(crate) code: Option<[u8; REMOTE_CODE_DIGITS]>,
     /// Only commands with a check made from the code are acted on.
@@ -213,7 +213,7 @@ impl Remote {
         self.available && self.on
     }
 
-    /// Turn the Phone code switch on or off at sample `now`. The first time it is turned on,
+    /// Turn the Remote code switch on or off at sample `now`. The first time it is turned on,
     /// make the code from the hash of the input so far and the time of the press. Not inlined:
     /// the wheel, a tap and the host each call it.
     #[inline(never)]
@@ -393,7 +393,7 @@ impl Remote {
     }
 
     /// A phone command that the host received over a link, not as sound: its time is the time
-    /// at sample `now`. The phone code is not asked for here: the host asks for it once for the link.
+    /// at sample `now`. The remote code is not asked for here: the host asks for it once for the link.
     pub(crate) fn link_message(&mut self, message: &TimeMessage, now: u64) {
         self.use_message(message, now as i64, now, true, true);
     }

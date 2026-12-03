@@ -35,7 +35,7 @@
 //! `BACKLIGHT=on` or `BACKLIGHT=off` offers the Tests page's backlight switch (with `DEBUG=1`) in that state.
 //! `AUTO=on` or `AUTO=bats` sets Auto volume, for the settings screen.
 //! `GUANO=off` turns the GUANO metadata switch off, for the Record page.
-//! `REMOTE=off` turns Phone remote off and `PHONE_CODE=on` turns Phone code on, for the Phone
+//! `REMOTE=off` turns Phone remote off and `PHONE_CODE=on` turns Remote code on, for the Phone
 //! page (`tools` with `PAGE=phone`). The code shown is 493 817.
 //! `MUTE=on` turns Mute while recording on, for the Record page and the main screen with
 //! `X8=recording`.

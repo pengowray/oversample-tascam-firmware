@@ -127,7 +127,7 @@ The ones a remote needs most:
 
 Six settings-class messages with numbers the stock firmware does not use, and one payload
 packet. Three carry the phone remote's commands ([PHONE_REMOTE.md](PHONE_REMOTE.md)) without
-sound, one unlocks the link with the phone code, and the rest send detections and the waterfall
+sound, one unlocks the link with the remote code, and the rest send detections and the waterfall
 to the phone. The `Phone remote` switch does not need to be on. BAT DETECTOR must be open
 for a command to be carried out.
 
@@ -136,8 +136,8 @@ unknown (kind 0xA5).
 
 ### The lock
 
-The link seems to have no pairing of its own (see "The link"), so the phone code guards it. While
-`Phone code` is on (SETTINGS, Phone tab):
+The link seems to have no pairing of its own (see "The link"), so the remote code guards it. While
+`Remote code` is on (SETTINGS, Phone tab):
 
 - Each connection starts locked. A locked X8 drops every packet from the phone, TASCAM's own
   packets included, so TASCAM's app cannot control it.
@@ -148,7 +148,7 @@ The link seems to have no pairing of its own (see "The link"), so the phone code
 - The lock works whether or not a bat screen has been opened since power-on: until then the patch
   uses the code saved at the last power-off.
 
-With `Phone code` off nothing is locked, as on stock firmware.
+With `Remote code` off nothing is locked, as on stock firmware.
 
 Limits: the check has 16 bits, and someone who records a few unlocks can find the code by trying
 all 1,000,000 codes, as with the sound remote. The time of the last unlock is forgotten at
@@ -175,7 +175,7 @@ The reply has kind 0x20 and:
 | Offset | Bytes | Content |
 |---|---|---|
 | 6 | 2 | Bat firmware build number, such as 298 |
-| 8 | 1 | Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: this X8 needs the phone code |
+| 8 | 1 | Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: this X8 needs the remote code |
 | 9 | 1 | Listening mode now: 1 HET, 2 COMB, 3 FD, 4 TE, 5 PITCH, 6 1:1. 0 before BAT DETECTOR has been opened |
 | 10 | 1 | The latest command's result (table below), 0 when there has been none |
 | 11 | 1 | A count of results, which goes up by 1 with each and wraps at 256 |
@@ -269,7 +269,7 @@ keeps up with 1.3 kB a second has not been tried.
 | 13 | This X8 does not offer that listening mode |
 
 The X8 also plays the phone remote's notes in the headphones and shows its notice, as for a
-command by sound. Codes 14 to 16 are the phone code's refusals, which only a command by sound
+command by sound. Codes 14 to 16 are the remote code's refusals, which only a command by sound
 can get.
 
 ### How the firmware does it
@@ -311,7 +311,7 @@ on computers. iPhones have no Web Bluetooth, so they keep using sound.
 ## First checks when an AK-BT1 arrives
 
 1. Does the phone page find "Portacapture X8" and connect? Does the phone ask to pair?
-   Check this with `Phone code` off first.
+   Check this with `Remote code` off first.
 2. On stock firmware or any bat build: do REC, HOME and MARK from the page act, and do the state,
    counter and meters follow the X8?
 3. On B298, with BAT DETECTOR open: does the status give build 298, and does each command give
@@ -320,7 +320,7 @@ on computers. iPhones have no Web Bluetooth, so they keep using sound.
    as before?
 5. With the page showing the waterfall: does it keep up, do bat calls show, and do the X8's
    screen, sound and CPU figures (Tests tab) stay as they were? Is each detection reported?
-6. With `Phone code` on: does TASCAM's app stop controlling the X8, does the page unlock with the
+6. With `Remote code` on: does TASCAM's app stop controlling the X8, does the page unlock with the
    code, and is the link locked again after a disconnect? Also straight after power-on, before a
    bat screen has been opened.
 7. The page's BROWSE: before trusting Delete, try it on a card that holds only files you can

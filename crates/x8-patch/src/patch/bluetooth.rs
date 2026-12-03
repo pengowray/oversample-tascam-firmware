@@ -3,9 +3,9 @@
 //! settings message whose number it does not know. `bluetooth_hook` replaces that refusal's call
 //! and answers numbers of its own. Not run on a unit: no AK-BT1 has been tried.
 //!
-//! The link has no pairing, so with the Phone code switch on the patch locks it:
+//! The link has no pairing, so with the Remote code switch on the patch locks it:
 //! `bluetooth_gate_hook` drops every packet from the phone until one unlocks the link with a
-//! check made from the phone code, and `bluetooth_connect_hook` locks it again for each new
+//! check made from the remote code, and `bluetooth_connect_hook` locks it again for each new
 //! connection.
 
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -36,7 +36,7 @@ static LOCATION_WAITING: AtomicBool = AtomicBool::new(false);
 static REPORT: AtomicU32 = AtomicU32::new(0);
 static MODE: AtomicU32 = AtomicU32::new(0);
 
-// The phone code while the Phone code switch is on: 4 digits, then 2 digits and, in bit 16,
+// The remote code while the Remote code switch is on: 4 digits, then 2 digits and, in bit 16,
 // whether there is a code. Written by task 1 at start-up and then by the context running the
 // app; read by the Bluetooth task and task 1.
 static CODE: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
@@ -45,7 +45,7 @@ static UNLOCKED: AtomicBool = AtomicBool::new(false);
 /// The time in the last unlock accepted, so that a recorded unlock does not work again.
 static LAST_UNLOCK: AtomicU32 = AtomicU32::new(0);
 
-/// Keep the code that locks the link, or None while the Phone code switch is off.
+/// Keep the code that locks the link, or None while the Remote code switch is off.
 pub(super) fn set_link_code(code: Option<[u8; 6]>) {
     let [a, b, c, d, e, f] = code.unwrap_or([0; 6]);
     CODE[0].store(u32::from_le_bytes([a, b, c, d]), Relaxed);

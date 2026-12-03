@@ -2365,7 +2365,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 66 test file: the phone remote's commands over Bluetooth (built 2026-12-03, not yet installed)
 
-`work/patch73/#PortaX8_0298.203` (B298, SHA-256 `5b5c20c3…c7cf046f`). This file is B297 (Step 65) plus one
+`work/patch73/#PortaX8_0298.203` (B298, SHA-256 `3d795d2a…ea40546a`). This file is B297 (Step 65) plus one
 change; the checks of Steps 50 to 65 still apply. All the checks in `tools/x8patch.py` pass, and two builds give
 the same file. Not run on the unit,
 and not run with an AK-BT1 adapter: the owner does not have one yet.
@@ -2375,11 +2375,11 @@ and not run with an AK-BT1 adapter: the owner does not have one yet.
   back. [BLUETOOTH.md](BLUETOOTH.md) has the packet formats. The `Phone remote` switch is not used for these
   commands. BAT DETECTOR must be open.
 - **The lock.** TASCAM's Android app, read on 2026-12-03, makes no pairing call, so any phone in range can
-  probably control an X8 whose Bluetooth is on. With `Phone code` on, B298 drops every Bluetooth packet, TASCAM's
+  probably control an X8 whose Bluetooth is on. With `Remote code` on, B298 drops every Bluetooth packet, TASCAM's
   own included, until the phone unlocks the connection with a check made from the code. `bluetooth_gate_hook`
   replaces the Bluetooth task's call to the packet reader (`bl` at 0x80DE1534), and `bluetooth_connect_hook`
   its call that reports a new connection (`bl` at 0x80DE0B2C). Before a bat screen has been opened the patch uses
-  the code saved at the last power-off. With `Phone code` off nothing changes. TASCAM's app cannot control a
+  the code saved at the last power-off. With `Remote code` off nothing changes. TASCAM's app cannot control a
   locked X8.
 - **How.** The stock remote settings handler `FUN_80d96f68` refuses a message number it does not know with
   `FUN_80d941d0` (`bl` at 0x80D9ACEA). `bluetooth_hook` replaces that call, answers message numbers 0x4240 to
@@ -2390,6 +2390,8 @@ and not run with an AK-BT1 adapter: the owner does not have one yet.
   kind and length) and the waterfall, joined in blocks of 4 columns by 4 rows: 53 rows each 40 ms, about 1.3 kB a
   second. The app's context queues them and task 1 sends them at its next message, so nothing waits on Bluetooth.
   Whether the adapter keeps up is not known.
+- **Remote code.** The `Phone code` switch, and the code it makes, are named `Remote code` from this build, on the
+  X8 and on the phone page. Steps before this one keep the old name.
 - **Shared with sound.** `Remote::use_message` in the app now handles a command from a chime and from Bluetooth,
   so the notes, the notice and the results are the same for both.
 - **Not known.** Whether an unused message number reaches the refusal call (read from the decompiled handler
@@ -2405,7 +2407,7 @@ Header version 28.
 1. **Starts.** Does B298 install and start, and does BAT DETECTOR open and play as B297 did?
 2. **Phone remote by sound.** Do Start recording, Stop recording, Set X8 clock and a listening mode still work
    from the phone page, with the same notes and notices?
-3. **Phone code.** With `Phone code` on, is a command by sound without the code still refused, and does one with
+3. **Remote code.** With `Remote code` on, is a command by sound without the code still refused, and does one with
    the code still work?
 
 With an AK-BT1, the checks at the end of [BLUETOOTH.md](BLUETOOTH.md).

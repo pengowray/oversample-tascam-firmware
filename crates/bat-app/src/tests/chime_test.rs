@@ -581,7 +581,7 @@ fn a_clock_command_chime_sets_the_clock_from_the_phone_time_screen() {
 }
 
 /// The phone time screen does not look at a version 2 command's check: a Set X8 clock chime made
-/// with any code sets the clock, also while the phone code is required on the main screen.
+/// with any code sets the clock, also while the remote code is required on the main screen.
 #[test]
 fn a_coded_clock_command_sets_the_clock_from_the_phone_time_screen() {
     let mut bytes = chime_gen::time_payload(UNIX, 660);

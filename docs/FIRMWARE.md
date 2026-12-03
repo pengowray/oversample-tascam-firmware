@@ -302,7 +302,7 @@ Drawing uses `embedded-graphics` and `u8g2-fonts`.
   (`FUN_80d941d0`, `bl` at 0x80D9ACEA in `FUN_80d96f68`). It answers three message numbers of the
   patch's own, which carry the phone remote's commands over the AK-BT1 Bluetooth adapter, and
   passes every other refusal on. See [BLUETOOTH.md](BLUETOOTH.md) and
-  `crates/x8-patch/src/patch/bluetooth.rs`. With `Phone code` on, `bluetooth_gate_hook` (`bl` at
+  `crates/x8-patch/src/patch/bluetooth.rs`. With `Remote code` on, `bluetooth_gate_hook` (`bl` at
   0x80DE1534, the Bluetooth task's call to the packet reader) drops the phone's packets until one
   unlocks the link with the code, and `bluetooth_connect_hook` (`bl` at 0x80DE0B2C) locks it again
   for each connection. Not run with an adapter.

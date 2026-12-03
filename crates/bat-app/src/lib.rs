@@ -1217,18 +1217,18 @@ impl<'a> BatApp<'a> {
         self.remote.code_required
     }
 
-    /// Turn the Phone code switch on or off. The first time it is turned on, the app makes the
-    /// phone code.
+    /// Turn the Remote code switch on or off. The first time it is turned on, the app makes the
+    /// remote code.
     pub fn set_phone_code_required(&mut self, required: bool) {
         self.remote.set_code_required(required, self.samples);
     }
 
-    /// The phone code, as 6 ASCII digits, once the Phone code switch has been turned on.
+    /// The remote code, as 6 ASCII digits, once the Remote code switch has been turned on.
     pub fn phone_code(&self) -> Option<[u8; 6]> {
         self.remote.code
     }
 
-    /// Set the phone code, in place of the one the app makes: for tests and screenshots.
+    /// Set the remote code, in place of the one the app makes: for tests and screenshots.
     pub fn set_phone_code(&mut self, code: [u8; 6]) {
         self.remote.code = Some(code);
     }
@@ -1240,7 +1240,7 @@ impl<'a> BatApp<'a> {
 
     /// A phone command that the host received over Bluetooth, with the phone's time and, if it
     /// sent one, its location. It is carried out as a command heard in a chime is, without the
-    /// phone code.
+    /// remote code.
     pub fn phone_message(&mut self, message: &TimeMessage) {
         self.remote.link_message(message, self.samples);
     }

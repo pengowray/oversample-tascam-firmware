@@ -1,7 +1,7 @@
 //! The QR code on the settings screen's Phone page, for the phone page's address.
 //!
-//! Without a phone code the QR code is fixed, so it is stored here as bits rather than made on the
-//! X8: it holds `HTTPS://REMOTE.OVERSAMPLE.COM/#x8`. With a phone code it holds
+//! Without a remote code the QR code is fixed, so it is stored here as bits rather than made on the
+//! X8: it holds `HTTPS://REMOTE.OVERSAMPLE.COM/#x8`. With a remote code it holds
 //! `HTTPS://REMOTE.OVERSAMPLE.COM/#x8-493817`, where the digits are the code, and the phone page
 //! takes the code from it. That one is stored for the code 000 000, and [`rows`] changes the modules
 //! that differ for another code: 3 data bytes and the 10 error correction bytes. Tests make both
@@ -159,11 +159,11 @@ mod tests {
 
     /// What the code holds, in segments. Capitals, digits and `:/.` use QR's alphanumeric mode,
     /// 5.5 bits a character, so the code fits version 2 (25 x 25 modules): with error correction
-    /// level M without the phone code, and level L with it. The scheme and host do not depend on
+    /// level M without the remote code, and level L with it. The scheme and host do not depend on
     /// case. `#x8` opens the page on its Tascam X8 tab.
     const ALPHANUMERIC_PART: &str = "HTTPS://REMOTE.OVERSAMPLE.COM/";
     const BYTE_PART: &str = "#x8";
-    /// With the phone code: the 6 digits follow this, in QR's numeric mode.
+    /// With the remote code: the 6 digits follow this, in QR's numeric mode.
     const CODED_BYTE_PART: &str = "#x8-";
     /// The mask of the stored modules. The encoder chooses it for the code 000 000; every other
     /// code is drawn with the same one, so that only the digits and the error correction change.

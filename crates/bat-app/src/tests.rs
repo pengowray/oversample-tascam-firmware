@@ -1752,7 +1752,7 @@ fn phone_page_qr_code(app: &BatApp) -> String {
 }
 
 /// The QR code on the settings screen's Phone page reads back as the phone page's address, from the
-/// screen as drawn. While the phone code is in use, the address ends with the code.
+/// screen as drawn. While the remote code is in use, the address ends with the code.
 #[test]
 fn the_phone_page_qr_code_reads_back() {
     let mut storage = vec![0.0f32; 1024];

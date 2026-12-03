@@ -1,7 +1,7 @@
 //! The settings a host keeps across power-off, packed into a few bytes.
 //!
 //! Saved: the listening mode with HET's and COMB's tuning, Lowest bat call, Auto volume, the
-//! sounds to mark, and the switches of the Record and Phone pages with the phone code. Not saved:
+//! sounds to mark, and the switches of the Record and Phone pages with the remote code. Not saved:
 //! Listen to, which depends on the inputs turned on in the host, and the Tests page's switches.
 
 use crate::{AutoVolume, BatApp, Mode, Setting};
@@ -28,7 +28,7 @@ pub fn saved_cells_on_weak_usb(saved: &[u8; SAVED_BYTES]) -> Option<bool> {
     (saved[0] == VERSION && saved[SAVED_BYTES - 1] == check(saved)).then_some(saved[1] & 0x20 != 0)
 }
 
-/// The phone code in saved bytes that pass their check, if the Phone code switch was saved on:
+/// The remote code in saved bytes that pass their check, if the Remote code switch was saved on:
 /// for a host that asks for the code before the app is built.
 pub fn saved_phone_code(saved: &[u8; SAVED_BYTES]) -> Option<[u8; 6]> {
     let valid = saved[0] == VERSION && saved[SAVED_BYTES - 1] == check(saved);

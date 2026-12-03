@@ -472,7 +472,7 @@ Against `docs/BLUETOOTH.md`:
   time, and which status packet is the battery": offset 6 is the counter;
   the battery is status 0x20 sub-command 0x05, byte 7.
 - "0x12 paused (a guess)": the app's demo mode agrees.
-- "The phone code is not used: the Bluetooth link has its own pairing": the
+- "The remote code is not used: the Bluetooth link has its own pairing": the
   app makes no pairing or bonding call and picks the X8 by name alone. Nothing
   read here shows that the link is paired. If it is not, any phone in range
   that connects first can send the bat messages.

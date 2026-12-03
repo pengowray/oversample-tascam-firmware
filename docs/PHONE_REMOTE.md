@@ -6,8 +6,8 @@ command. The phone page is at [remote.oversample.com](https://remote.oversample.
 [batchi-chime](https://github.com/pengowray/batchi-chime)). This page describes format versions 1
 and 2. Builds from B249 read version 1: start and stop are in every version 1 build; set clock and
 listening mode are in B257 and later. Builds from B273 also read version 2, which adds a check made
-from a 6-digit code that the X8 shows. With their `Phone code` switch on, they act only on
-version 2 commands with the right check (see [Phone code](#phone-code)); the switch is off by
+from a 6-digit code that the X8 shows. With their `Remote code` switch on, they act only on
+version 2 commands with the right check (see [Remote code](#remote-code)); the switch is off by
 default. Builds from B293 also read two layouts that give the accuracy of the chime's location
 (see [Location accuracy](#location-accuracy)). Builds B239 to B248 read an earlier layout, `BATXREC`
 followed by a command byte, which is no longer sent; they ignore version 1 and version 2 commands.
@@ -153,7 +153,7 @@ GUANO metadata as `Loc Accuracy`, in metres, after `Loc Position`.
   ticked (off by default) and the location came from the phone. Any other command goes in
   version 1 or 2. Builds before B293 answer these layouts with
   the unknown notice and do nothing.
-- **With `Phone code` on,** the layout with no check is refused as a version 1 command is, and
+- **With `Remote code` on,** the layout with no check is refused as a version 1 command is, and
   the layout with a check is treated as version 2 is. On PHONE TIME, a set clock command in
   either layout sets the clock.
 - **PHONE TIME shows it** from B294, at the end of the location line: `accuracy 10 m`, or
@@ -161,9 +161,11 @@ GUANO metadata as `Loc Accuracy`, in metres, after `Loc Position`.
 - **A later location replaces the accuracy.** A take's `Loc Accuracy` belongs to the same chime
   as its `Loc Position`. When that chime gave no accuracy, the take has none.
 
-## Phone code
+## Remote code
 
-From B273 the SETTINGS, Phone tab has a `Phone code` switch, off by default. It is a guard against
+Called `Phone code` before B298.
+
+From B273 the SETTINGS, Phone tab has a `Remote code` switch, off by default. It is a guard against
 other people's phones, for example where several people use X8s near each other. The first time
 the switch is turned on, the X8 makes a 6-digit code. Builds before B283 make a new code after each
 power-off; from B283 the code and the switch are kept over power-off.
@@ -175,12 +177,12 @@ filled in, and the page keeps it. The part after `#` is not sent to the web serv
 hash of the input samples heard before the switch was turned on and the time of the press, because
 it has no random number generator.
 
-While `Phone code` is on, on the main screen:
+While `Remote code` is on, on the main screen:
 
 - **A version 2 command with the right check** is acted on, if its time is later than the time of
   the last version 2 command acted on.
 - **A version 1 command** is refused: one low note, and a notice with the code on its last line.
-  From B293 the notice is `Phone page needs the X8's code.` `Scan the QR code on the Phone tab,`
+  From B293 the notice is `Phone page needs the remote code.` (`Phone page needs the X8's code.` before B298) `Scan the QR code on the Phone tab,`
   `or type this code, then send again:`. Before B293 its second line is
   `Type it, then send again:`.
 - **A version 2 command with another check** is refused: one low note, and the same notice with
@@ -197,7 +199,7 @@ While `Phone code` is on, on the main screen:
   its location is not put in a take's metadata.
 - **An unknown message** (below) gets the unknown notice, whatever its check.
 
-While `Phone code` is off (the default), version 1 commands work as before B273, version 2 commands are acted on
+While `Remote code` is off (the default), version 1 commands work as before B273, version 2 commands are acted on
 whatever their check and time, and every chime's time and location are used as before.
 
 ## Rules
@@ -219,8 +221,8 @@ whatever their check and time, and every chime's time and location are used as b
   other chime: the X8 can set its clock from them (`Set clock from all chimes`, Phone tab, for
   commands other than set clock) and puts the location in the take's GUANO metadata. An unknown
   command's chime is still used this way, so a B249 to B256 build that hears a set clock command
-  beeps "unknown" but still sets its clock if that setting is on. From B273, while `Phone code` is
-  on, only a chime with the right check is used this way (see [Phone code](#phone-code)).
+  beeps "unknown" but still sets its clock if that setting is on. From B273, while `Remote code` is
+  on, only a chime with the right check is used this way (see [Remote code](#remote-code)).
 - **Other deployment IDs.** A deployment ID that does not start with `BATX` is an ordinary AudioMoth
   deployment ID, and the X8 ignores it. A random AudioMoth deployment ID starts with `BATX` once in
   about 4.3 billion.
@@ -234,12 +236,12 @@ by sound.
 Only sounds in the headphones and a notice on the main screen for 5 s: two rising notes when it
 started recording, two falling notes when it stopped, one high note when it set its clock (or will
 set it after the take) or changed the listening mode, and one low note when it could not do what
-the chime asked or refused it over the phone code, with the reason in the notice. The phone does
+the chime asked or refused it over the remote code, with the reason in the notice. The phone does
 not hear these.
 
 ## Limits
 
-- **No address.** Every X8 with Phone remote on that hears the chime acts on it, if `Phone code` is
+- **No address.** Every X8 with Phone remote on that hears the chime acts on it, if `Remote code` is
   off or the chime's check was made from that X8's code.
 - **The check is 16 bits.** A command sent with a guessed check is right 1 time in 65,536.
 - **The code can be worked out from a recording.** There are 1,000,000 codes. Someone who records
@@ -247,7 +249,7 @@ not hear these.
   that gives all their checks. The code keeps out other people's phones and chance commands. It
   does not keep out someone who records the commands and means to get in.
 - **Before B283, the code changes at each power-on.** Those builds store no settings, so the code
-  has to be typed into the phone page again after the X8 has been off, and `Phone code` turned on
+  has to be typed into the phone page again after the X8 has been off, and `Remote code` turned on
   again.
 - **The code is on the X8's screen.** Anyone who can see or photograph the Phone tab has the code,
   as digits and, from B292, in the QR code.
@@ -257,10 +259,10 @@ not hear these.
   already acted on, and earlier times. It accepts a recording of a command that it never heard,
   until it acts on a later one.
 - **With no input, the code is easier to guess.** The code comes from the inputs' noise. With every
-  input off or silent, it depends only on when the `Phone code` switch was turned on.
+  input off or silent, it depends only on when the `Remote code` switch was turned on.
 - **PHONE TIME reads everything.** That screen sets the clock from a set clock command with any
   check, or none.
-- **`Phone code` off, the default, means no authentication.** Anyone who can play the sound near
+- **`Remote code` off, the default, means no authentication.** Anyone who can play the sound near
   the X8 can start or stop it.
 - **Little data.** Version 1 carries one command and a 16-bit argument, version 2 one command and a
   4-bit argument. The accuracy has 14 steps and one for over 10 km. A chime lasts up to 3.4 s.
@@ -279,4 +281,4 @@ not hear these.
   [batchi-chime](https://github.com/pengowray/batchi-chime) repository, published at
   [remote.oversample.com](https://remote.oversample.com/#x8). The X8's SETTINGS, Phone tab shows a
   QR code for it ([crates/bat-app/src/qr.rs](../crates/bat-app/src/qr.rs)), which holds the phone
-  code while `Phone code` is on (from B292).
+  code while `Remote code` is on (from B292).

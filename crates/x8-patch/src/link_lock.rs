@@ -1,5 +1,5 @@
 //! The lock on the Bluetooth link (docs/BLUETOOTH.md, "The lock"): which of the phone's frames
-//! get through while the Phone code switch is on.
+//! get through while the Remote code switch is on.
 
 use chime::format::{REMOTE_CODE_DIGITS, remote_check};
 

@@ -223,12 +223,12 @@ pub const SOUND_MUTE: Rectangle = panel(PAGE_TOP + 134, 48);
 pub const SOUND_SPEAKER: Rectangle = panel(PAGE_TOP + 188, 48);
 /// Last on the page: it matters only with USB plugged in, and keeps 96 and 192 kHz available then.
 pub const RECORD_POWER: Rectangle = panel(PAGE_TOP + 176, 48);
-/// Phone page: the phone remote with its status lines, the phone code's switch with the code,
+/// Phone page: the phone remote with its status lines, the remote code's switch with the code,
 /// the clock switch, then the phone page's QR code with the address and the Phone time button
 /// beside it. The remote's switch is what people change most, so it is at the top; the QR code
 /// is needed once for each phone. The two switches under the remote are 40 px high, 8 px less
 /// than the other pages' panels, and the gaps round them 4 px, so that the page has room for
-/// the phone code's switch.
+/// the remote code's switch.
 pub const PHONE_REMOTE: Rectangle = panel(PAGE_TOP, 124);
 /// Under the phone remote. Off by default: it guards against other people's phones, which
 /// few people need.
@@ -240,7 +240,7 @@ pub const PHONE_CODE_BASELINE: i32 = 29;
 /// Only the phone remote's chimes are heard on the main screen.
 pub const PHONE_CLOCK: Rectangle = panel(PAGE_TOP + 172, 40);
 /// Size of one module of the QR code, in pixels. At 4 px the code is 100 px, about 15 mm on the
-/// X8's screen. It was 5 px (19 mm, which a phone reads from 20 cm) before the phone code's
+/// X8's screen. It was 5 px (19 mm, which a phone reads from 20 cm) before the remote code's
 /// switch needed the room; 4 px has not been scanned from an X8's screen.
 pub const QR_MODULE: i32 = 4;
 /// The white margin round the code, in modules. The QR standard asks for 4; 3 leaves a gap above
