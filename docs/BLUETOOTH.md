@@ -323,3 +323,5 @@ on computers. iPhones have no Web Bluetooth, so they keep using sound.
 6. With `Phone code` on: does TASCAM's app stop controlling the X8, does the page unlock with the
    code, and is the link locked again after a disconnect? Also straight after power-on, before a
    bat screen has been opened.
+7. The page's BROWSE: before trusting Delete, try it on a card that holds only files you can
+   lose. Which entry a number names was read from TASCAM's app, not seen on an X8.
