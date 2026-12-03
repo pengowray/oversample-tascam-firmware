@@ -141,6 +141,7 @@ unsafe fn on_message(msg: usize, via: Via) {
         super::speaker::follow();
         super::backlight::follow();
     }
+    super::bluetooth::pump();
     // SAFETY: the message copy on task 1's stack, 0x14 bytes.
     unsafe { handle_message(msg, via) };
     let work = PENDING.swap(0, Relaxed);

@@ -1808,3 +1808,38 @@ fn fixed_decimals_match_float_formatting() {
     assert_eq!(Fixed::signed(12.4, 0).to_string(), "+12");
     assert_eq!(Fixed::signed(-3.0, 0).to_string(), "-3");
 }
+
+/// The waterfall columns a host sends to a phone: one each 10 ms, the newest first.
+#[test]
+fn waterfall_columns_are_counted_and_the_newest_has_the_tone() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    assert_eq!(app.waterfall_count(), 0);
+    // A second of quiet noise, then a 40 kHz tone.
+    let mut seed = 1u32;
+    let mut noise = move || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / (1 << 24) as f32 * 2e-4 - 1e-4
+    };
+    let (mut l, mut r) = (vec![0.0; 1024], vec![0.0; 1024]);
+    let quiet: Vec<f32> = (0..FS as usize).map(|_| noise()).collect();
+    for block in quiet.chunks(1024) {
+        app.process(block, block, &mut l[..block.len()], &mut r[..block.len()]);
+    }
+    let before = app.waterfall_count();
+    assert!((95..=100).contains(&before), "{before}");
+    let tone: Vec<f32> = (0..FS as usize / 10)
+        .map(|i| 0.2 * (core::f32::consts::TAU * 40_000.0 * i as f32 / FS).sin() + noise())
+        .collect();
+    for block in tone.chunks(1024) {
+        app.process(block, block, &mut l[..block.len()], &mut r[..block.len()]);
+    }
+    assert!(app.waterfall_count() >= before + 9);
+    let column = app.waterfall_column(1);
+    assert_eq!(column.len(), crate::WATERFALL_ROWS);
+    // Row 0 is VIEW_HI_HZ and the last row VIEW_LO_HZ, so 40 kHz is this far down.
+    let row = ((crate::VIEW_HI_HZ - 40_000.0) / crate::VIEW_HI_HZ * crate::WATERFALL_ROWS as f32) as usize;
+    let loudest = (0..column.len()).max_by_key(|&i| if column[i] == 255 { 0 } else { column[i] }).unwrap();
+    assert!(loudest.abs_diff(row) <= 2, "loudest row {loudest}, expected about {row}");
+    assert!(column[loudest] > 100);
+}

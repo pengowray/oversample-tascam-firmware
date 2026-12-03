@@ -7,9 +7,10 @@ messages the bat firmware adds (from B298).
 documents, and checked against TASCAM's Portacapture Control app for Android (version 2.0.0),
 whose code was read but not run. None of it has been tried: the owner did not have an AK-BT1
 when this was written. The evidence for each statement,
-with function addresses, is in the author's `work/notes/bluetooth.md` and
-`work/notes/bluetooth-messages.md`, and what the app does is in `work/notes/bluetooth-app.md`.
-Git ignores all three.
+with function addresses, is in the working notes in [bluetooth/](bluetooth/):
+[link.md](bluetooth/link.md), [messages.md](bluetooth/messages.md),
+[settings.md](bluetooth/settings.md) and, for what the app does, [app.md](bluetooth/app.md).
+The notes were written in that order, and a later one corrects an earlier one in places.
 
 ## The link
 
@@ -90,7 +91,7 @@ and 4 more to ignore.
 The stock handler knows 146 settings numbers. They were matched to the X8's menus from the range
 and default of each setting and the reference manual's option lists: 55 are confirmed from code,
 43 fit one menu item by range and default, 18 are guesses and 30 have no name (mostly POCKET
-STUDIO and internal jobs). The full table is in the author's `work/notes/bluetooth-settings.md`.
+STUDIO and internal jobs). The full table is in [bluetooth/settings.md](bluetooth/settings.md).
 The ones a remote needs most:
 
 - A value is the first 16-bit argument (offset 6) unless the row says otherwise. Arguments 2 and 3
@@ -124,13 +125,14 @@ The ones a remote needs most:
 
 ## The bat messages (from B298)
 
-Four settings-class messages with numbers the stock firmware does not use. Three carry the phone
-remote's commands ([PHONE_REMOTE.md](PHONE_REMOTE.md)) without sound, and one unlocks the link
-with the phone code. The `Phone remote` switch does not need to be on. BAT DETECTOR must be open
+Six settings-class messages with numbers the stock firmware does not use, and one payload
+packet. Three carry the phone remote's commands ([PHONE_REMOTE.md](PHONE_REMOTE.md)) without
+sound, one unlocks the link with the phone code, and the rest send detections and the waterfall
+to the phone. The `Phone remote` switch does not need to be on. BAT DETECTOR must be open
 for a command to be carried out.
 
-On stock firmware and on bat firmware before B298, the X8 refuses all four as unknown (kind
-0xA5).
+On stock firmware and on bat firmware before B298, the X8 refuses the ones a phone sends as
+unknown (kind 0xA5).
 
 ### The lock
 
@@ -207,6 +209,47 @@ The reply is the same packet with kind 0x20. The X8 keeps the location for the n
 only, so the phone sends it before each command. A command refused because BAT DETECTOR is not
 open drops the location too.
 
+### 0x4244, set: what to send
+
+Offset 6 is a set of bits: 1 send each detection, 2 send the waterfall. The reply is the same
+packet with kind 0x20. Each connection starts with both off, so an X8 sends neither to a phone
+that has not asked. Both stop while BAT DETECTOR is closed.
+
+### 0x4245, from the X8: a detection
+
+Sent once for each detection that BAT DETECTOR marks, with kind 0x20:
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 6 | 2 | Peak frequency in units of 100 Hz |
+| 8 | 1 | Lowest frequency of the call's range, in kHz |
+| 9 | 1 | Highest frequency of the call's range, in kHz |
+| 10 | 1 | How far the peak rose above the floor, in dB |
+| 11 | 1 | Kind: 0 tone, 1 broadband, 2 too low, 3 audible, 4 single, 5 bat call |
+| 12 | 2 | Length in samples divided by 16 (at 192 kHz, 12 for each ms) |
+
+### Class 0xF0, command 0xB0, from the X8: the waterfall
+
+A payload packet with kind 0x20, sent about 6 times a second: about 1.3 kB a second.
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 5 | 1 | Columns in the payload: 4 |
+| 6 | 2 | The number of the last column, which goes up by 1 for each column and wraps |
+| 8 | 1 | Rows in a column: 53 |
+| 9 | 1 | Milliseconds for each column: 40 |
+| 10 | 2 | The top row's frequency in units of 100 Hz: 960 |
+| 12 | 2 | The payload's length: 212 |
+
+The payload is the columns, oldest first, each from the top row down to 0 Hz. A level is 0 to
+254 on the scale of the X8's own waterfall, where 0 is the background. Each level is the loudest
+of a block of 4 of the X8's 10 ms columns by 4 of its rows, so a short call still shows.
+
+Nothing is sent again: a detection or a stretch of waterfall that cannot go out is lost, and
+the column number shows the gap. Task 1 sends them between its own messages, about 15 times a
+second when idle, so the X8's screen, sound and recording are not held up. Whether the adapter
+keeps up with 1.3 kB a second has not been tried.
+
 ### Results
 
 | Code | Meaning |
@@ -238,6 +281,8 @@ can get.
   0x80DE1534) and drops frames while the link is locked. `x8_patch::link_lock` decides, and has
   the tests. `bluetooth_connect_hook` replaces the same task's call that reports a new connection
   (`bl` at 0x80DE0B2C) and locks the link again.
+- The context that runs the app queues a detection and joins the waterfall's columns
+  (`x8_patch::phone_stream`, with tests); task 1 sends them at its next message (`pump`).
 - The hook runs in task 1. It leaves a command in a few atomic words, and `run_bluetooth` hands
   it to the app from the context that runs the app, where a chime's command is handled too
   (`Remote::use_message`).
@@ -245,7 +290,8 @@ can get.
   not see them.
 - The stock handler drops settings messages while the recorder's worker task is busy, such as
   while a take's files close. A status get can go unanswered for that time.
-- Cost: 1,680 bytes of the patch region and three hook sites.
+- Cost: 2,592 bytes of the patch region and three hook sites. The detections and the
+  waterfall are 912 of those bytes, and 228 bytes of DTCM.
 
 ## The phone page
 
@@ -272,6 +318,8 @@ on computers. iPhones have no Web Bluetooth, so they keep using sound.
    its result?
 4. With BAT DETECTOR closed: is a command answered with 0, and does TASCAM's own app still work
    as before?
-5. With `Phone code` on: does TASCAM's app stop controlling the X8, does the page unlock with the
+5. With the page showing the waterfall: does it keep up, do bat calls show, and do the X8's
+   screen, sound and CPU figures (Tests tab) stay as they were? Is each detection reported?
+6. With `Phone code` on: does TASCAM's app stop controlling the X8, does the page unlock with the
    code, and is the link locked again after a disconnect? Also straight after power-on, before a
    bat screen has been opened.

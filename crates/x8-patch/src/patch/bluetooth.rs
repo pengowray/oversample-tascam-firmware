@@ -10,13 +10,15 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
-use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage};
+use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
-    COMMAND, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, PACKET_BYTES, SET, SETTINGS_CLASS, STATUS, UNLOCK, gate,
+    COMMAND, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, PACKET_BYTES, SET, SETTINGS_CLASS, STATUS,
+    STREAM, UNLOCK, gate,
 };
+use x8_patch::phone_stream::{JOINED, ROWS, join};
 
 use super::state::{BAT_ACTIVE, PLAYBACK};
-use super::{patch_build, stock};
+use super::{Slot, patch_build, stock};
 
 /// The kind of a packet from the X8.
 const FROM_X8: u8 = 0x20;
@@ -85,9 +87,148 @@ pub(super) unsafe extern "C" fn bluetooth_gate_hook(buffer: usize, length: usize
 /// each connection starts locked.
 pub(super) unsafe extern "C" fn bluetooth_connect_hook(a: usize, b: usize, c: usize, d: usize) -> usize {
     UNLOCKED.store(false, Relaxed);
+    STREAMS.store(0, Relaxed);
     // SAFETY: the stock function this call went to, with its arguments.
     let connected: super::Handler = unsafe { core::mem::transmute(stock::BLUETOOTH_CONNECTED) };
     unsafe { connected(a, b, c, d) }
+}
+
+// What the phone asked to be sent: bit 0 each detection, bit 1 the waterfall. Written by task
+// 1 and, at a new connection, by the Bluetooth task.
+static STREAMS: AtomicU32 = AtomicU32::new(0);
+const STREAM_DETECTIONS: u32 = 1;
+const STREAM_WATERFALL: u32 = 2;
+// A detection for task 1 to send: written by the context running the app while the flag is
+// clear, sent and cleared by task 1.
+static DETECTION_WORDS: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+static DETECTION_WAITING: AtomicBool = AtomicBool::new(false);
+/// The start of the last detection queued, so each is sent once.
+static LAST_CALL: AtomicU32 = AtomicU32::new(0);
+
+/// The class of packets with a payload, and the waterfall's command in it.
+const PAYLOAD_CLASS: u8 = 0xf0;
+const WATERFALL: u8 = 0xb0;
+/// A waterfall packet has this many columns, each joined from the app's by `phone_stream`.
+const COLUMNS: usize = 4;
+const WATERFALL_BYTES: usize = PACKET_BYTES + COLUMNS * ROWS;
+/// The waterfall's top row, in units of 100 Hz.
+const TOP_100_HZ: u32 = (VIEW_HI_HZ / 100.0) as u32;
+// The waterfall packet: filled by the context running the app while the flag is clear, sent
+// and cleared by task 1. In DTCM, which has more room than the patch region; nothing reads it
+// before it has been filled.
+#[unsafe(link_section = ".dtcm")]
+static WATERFALL_PACKET: Slot<[u8; WATERFALL_BYTES]> =
+    Slot(core::cell::UnsafeCell::new(core::mem::MaybeUninit::zeroed()));
+static WATERFALL_READY: AtomicBool = AtomicBool::new(false);
+// The context running the app only: columns in the packet so far, and the app's column count
+// when the last one went in.
+static WATERFALL_FILLED: AtomicU32 = AtomicU32::new(0);
+static LAST_COLUMN: AtomicU32 = AtomicU32::new(0);
+
+/// Send a settings packet from the X8 with these 8 bytes (task 1).
+#[inline(never)]
+fn send_setting(number_low: u8, [first, second]: [u32; 2], retry: usize) {
+    let mut packet = [0u8; REPLY_BYTES];
+    packet[..6].copy_from_slice(&[b'D', b'R', SETTINGS_CLASS, FROM_X8, NUMBER_HIGH, number_low]);
+    packet[6..10].copy_from_slice(&first.to_be_bytes());
+    packet[10..14].copy_from_slice(&second.to_be_bytes());
+    send(packet.as_ptr(), REPLY_BYTES, retry);
+}
+
+fn send(packet: *const u8, length: usize, retry: usize) {
+    // SAFETY: the stock Bluetooth sender (packet, length, retry), called from task 1 as the
+    // stock replies are. It sends nothing when no phone is connected.
+    let send: super::Handler = unsafe { core::mem::transmute(stock::BLUETOOTH_SEND) };
+    unsafe { send(packet as usize, length, retry, 0) };
+}
+
+/// Send what the app has left for the phone (task 1, at each of its messages). Nothing is
+/// tried again: a detection or a stretch of waterfall that does not go out is lost.
+pub(super) fn pump() {
+    if DETECTION_WAITING.load(Relaxed) {
+        send_setting(DETECTION, [DETECTION_WORDS[0].load(Relaxed), DETECTION_WORDS[1].load(Relaxed)], 0);
+        DETECTION_WAITING.store(false, Relaxed);
+    }
+    if WATERFALL_READY.load(Relaxed) {
+        send(WATERFALL_PACKET.0.get().cast(), WATERFALL_BYTES, 0);
+        WATERFALL_READY.store(false, Relaxed);
+    }
+}
+
+/// Queue the latest detection and the newest waterfall columns, if the phone asked for them
+/// (the context running the app). Not inlined, and written without checks that could panic:
+/// the patch region has little room. Marked cold so that the compiler keeps its loops small
+/// in place of fast.
+#[cold]
+#[inline(never)]
+fn queue_streams(app: &BatApp<'static>) {
+    let streams = STREAMS.load(Relaxed);
+    if streams & STREAM_DETECTIONS != 0
+        && !DETECTION_WAITING.load(Relaxed)
+        && let Some(call) = app.last_call()
+        && call.start_sample as u32 != LAST_CALL.load(Relaxed)
+    {
+        LAST_CALL.store(call.start_sample as u32, Relaxed);
+        // Peak in units of 100 Hz, lowest and highest in kHz, dB above the floor, the kind,
+        // and the length in samples divided by 16.
+        let kind = app.last_call_kind().map_or(0, |kind| kind as u32);
+        let length = (call.end_sample as u32).wrapping_sub(call.start_sample as u32) >> 4;
+        DETECTION_WORDS[0].store(
+            ((call.peak_freq_hz * 0.01) as u32) << 16
+                | ((call.min_freq_hz * 0.001) as u32 & 0xff) << 8
+                | ((call.max_freq_hz * 0.001) as u32 & 0xff),
+            Relaxed,
+        );
+        DETECTION_WORDS[1]
+            .store((call.peak_db_above_floor as u32 & 0xff) << 24 | kind << 16 | length & 0xffff, Relaxed);
+        DETECTION_WAITING.store(true, Relaxed);
+    }
+    let count = app.waterfall_count() as u32;
+    if streams & STREAM_WATERFALL == 0 || WATERFALL_READY.load(Relaxed) {
+        // Start again from the newest column when the phone asks, or the packet has gone.
+        WATERFALL_FILLED.store(0, Relaxed);
+        LAST_COLUMN.store(count, Relaxed);
+        return;
+    }
+    if count.wrapping_sub(LAST_COLUMN.load(Relaxed)) < JOINED as u32 {
+        return;
+    }
+    LAST_COLUMN.store(count, Relaxed);
+    let filled = WATERFALL_FILLED.load(Relaxed) as usize % COLUMNS;
+    // SAFETY: task 1 reads the packet only while WATERFALL_READY is set. `filled` is below
+    // COLUMNS, and `row / JOINED` below ROWS for the app's WATERFALL_ROWS rows, so every write
+    // is inside the packet.
+    unsafe {
+        let packet = WATERFALL_PACKET.0.get().cast::<u8>();
+        let column = &mut *packet.add(PACKET_BYTES + filled * ROWS).cast::<[u8; ROWS]>();
+        join([0, 1, 2, 3].map(|back| app.waterfall_column(back)), column);
+        if filled + 1 < COLUMNS {
+            WATERFALL_FILLED.store(filled as u32 + 1, Relaxed);
+            return;
+        }
+        // The header: columns, the number of the last column (in packet columns), rows, ms a
+        // column, the top row's frequency in units of 100 Hz, and the payload's length.
+        let number = count / JOINED as u32;
+        let header: [u8; PACKET_BYTES] = [
+            b'D',
+            b'R',
+            PAYLOAD_CLASS,
+            FROM_X8,
+            WATERFALL,
+            COLUMNS as u8,
+            (number >> 8) as u8,
+            number as u8,
+            ROWS as u8,
+            (JOINED * 10) as u8,
+            (TOP_100_HZ >> 8) as u8,
+            TOP_100_HZ as u8,
+            ((COLUMNS * ROWS) >> 8) as u8,
+            (COLUMNS * ROWS) as u8,
+        ];
+        packet.copy_from_nonoverlapping(header.as_ptr(), PACKET_BYTES);
+    }
+    WATERFALL_FILLED.store(0, Relaxed);
+    WATERFALL_READY.store(true, Relaxed);
 }
 
 /// Whether BAT DETECTOR is open, so a command can be carried out.
@@ -126,6 +267,10 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
             // The gate has put the result at offset 6, unless no code is needed.
             (UNLOCK, SET) if link_code().is_some() => Some(words),
             (UNLOCK, SET) => Some([(NO_CODE_NEEDED as u32) << 24, 0]),
+            (STREAM, SET) => {
+                STREAMS.store(words[0] >> 24, Relaxed);
+                Some(words)
+            }
             (LOCATION, SET) => {
                 LOCATION_WORDS[0].store(words[0], Relaxed);
                 LOCATION_WORDS[1].store(words[1], Relaxed);
@@ -134,15 +279,8 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
             }
             _ => None,
         };
-        if let Some([first, second]) = reply {
-            let mut packet = [0u8; REPLY_BYTES];
-            packet[..6].copy_from_slice(&[b'D', b'R', SETTINGS_CLASS, FROM_X8, NUMBER_HIGH, bytes[3]]);
-            packet[6..10].copy_from_slice(&first.to_be_bytes());
-            packet[10..14].copy_from_slice(&second.to_be_bytes());
-            // SAFETY: the stock Bluetooth sender (packet, length, retry), called from task 1 as
-            // the stock replies are. It sends nothing when no phone is connected.
-            let send: super::Handler = unsafe { core::mem::transmute(stock::BLUETOOTH_SEND) };
-            unsafe { send(packet.as_ptr() as usize, REPLY_BYTES, 1, 0) };
+        if let Some(reply) = reply {
+            send_setting(bytes[3], reply, 1);
             return 0;
         }
     }
@@ -184,4 +322,5 @@ pub(super) fn run_bluetooth(app: &mut BatApp<'static>) {
     let (code, mode) = result.map_or((0, 0), RemoteResult::code);
     REPORT.store(u32::from_be_bytes([code, count, mode, 0]), Relaxed);
     MODE.store(app.mode().code() as u32, Relaxed);
+    queue_streams(app);
 }

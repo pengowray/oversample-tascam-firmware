@@ -5,12 +5,14 @@ use chime::format::{REMOTE_CODE_DIGITS, remote_check};
 
 /// The packet class of settings messages, whose number is 16 bits.
 pub const SETTINGS_CLASS: u8 = 0x30;
-/// The high byte of the bat message numbers, 0x4240 to 0x4243. The low bytes:
+/// The high byte of the bat message numbers, 0x4240 to 0x4245. The low bytes:
 pub const NUMBER_HIGH: u8 = 0x42;
 pub const STATUS: u8 = 0x40;
 pub const COMMAND: u8 = 0x41;
 pub const LOCATION: u8 = 0x42;
 pub const UNLOCK: u8 = 0x43;
+pub const STREAM: u8 = 0x44;
+pub const DETECTION: u8 = 0x45;
 pub const SET: u8 = b'A';
 pub const GET: u8 = b'B';
 /// The version and command bytes that an unlock's check is made with. No chime has this command

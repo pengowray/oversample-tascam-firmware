@@ -60,6 +60,8 @@ pub const HEIGHT: usize = 480;
 /// From 0 Hz, so audible sound shows too and the input can be seen working.
 pub const VIEW_LO_HZ: f32 = 0.0;
 pub const VIEW_HI_HZ: f32 = 96_000.0;
+/// Rows in a waterfall column ([`BatApp::waterfall_column`]).
+pub const WATERFALL_ROWS: usize = WF_H;
 
 /// Time covered by one waterfall pixel column.
 const WF_COLUMN_MS: f32 = 10.0;
@@ -1982,6 +1984,20 @@ impl<'a> BatApp<'a> {
     /// its top row and height.
     pub fn last_call_area(&self) -> (i32, u32) {
         (layout::SNAP_PANEL.top_left.y, layout::SNAP_PANEL.size.height)
+    }
+
+    /// How many waterfall columns there have been: one each 10 ms.
+    pub fn waterfall_count(&self) -> u64 {
+        self.wf_column
+    }
+
+    /// The waterfall column `back` columns before the newest, for a host that sends the
+    /// waterfall elsewhere: [`WATERFALL_ROWS`] levels from [`VIEW_HI_HZ`] down to
+    /// [`VIEW_LO_HZ`], each 0 to 254, or 255 where there is no data.
+    pub fn waterfall_column(&self, back: usize) -> &[u8; WATERFALL_ROWS] {
+        let at = (self.wf_next + WF_W - 1 - back % WF_W) % WF_W;
+        // SAFETY: `at` is below WF_W, and `wf` has WF_W columns of WF_H.
+        unsafe { &*self.bufs.wf.as_ptr().add(at * WF_H).cast() }
     }
 
     /// The latest marked detection.

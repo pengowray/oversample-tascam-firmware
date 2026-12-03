@@ -2365,7 +2365,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 66 test file: the phone remote's commands over Bluetooth (built 2026-12-03, not yet installed)
 
-`work/patch73/#PortaX8_0298.203` (B298, SHA-256 `189108ce…053183a8`). This file is B297 (Step 65) plus one
+`work/patch73/#PortaX8_0298.203` (B298, SHA-256 `5b5c20c3…c7cf046f`). This file is B297 (Step 65) plus one
 change; the checks of Steps 50 to 65 still apply. All the checks in `tools/x8patch.py` pass, and two builds give
 the same file. Not run on the unit,
 and not run with an AK-BT1 adapter: the owner does not have one yet.
@@ -2386,6 +2386,10 @@ and not run with an AK-BT1 adapter: the owner does not have one yet.
   0x4242, and passes every other refusal on. The hook runs in task 1 and leaves the command in atomic words;
   `run_bluetooth` hands it to the app from the context that runs the app. Replies go out through the stock
   Bluetooth sender `FUN_80de1cd4`.
+- **Detections and the waterfall.** When the phone asks, the X8 sends each marked detection (peak, range, level,
+  kind and length) and the waterfall, joined in blocks of 4 columns by 4 rows: 53 rows each 40 ms, about 1.3 kB a
+  second. The app's context queues them and task 1 sends them at its next message, so nothing waits on Bluetooth.
+  Whether the adapter keeps up is not known.
 - **Shared with sound.** `Remote::use_message` in the app now handles a command from a chime and from Bluetooth,
   so the notes, the notice and the results are the same for both.
 - **Not known.** Whether an unused message number reaches the refusal call (read from the decompiled handler
@@ -2393,7 +2397,7 @@ and not run with an AK-BT1 adapter: the owner does not have one yet.
 - **The phone page.** The Bluetooth tab of the phone page is in the batchi-chime repository (`x8_bt.js`). It is
   not published yet.
 
-**Memory.** Patch region free: 1,200 bytes (1,680 fewer than B297). Three new stock hook sites, all calls.
+**Memory.** Patch region free: 288 bytes (2,592 fewer than B297). DTCM free: 1,948 bytes (228 fewer). Three new stock hook sites, all calls.
 Header version 28.
 
 **What to check.** Without an adapter, only that nothing else changed:

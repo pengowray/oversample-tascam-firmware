@@ -9,6 +9,7 @@ pub mod entry_times;
 pub mod file_mask;
 pub mod handoff;
 pub mod link_lock;
+pub mod phone_stream;
 pub mod power_source;
 pub mod redraw;
 pub mod take_guano;
