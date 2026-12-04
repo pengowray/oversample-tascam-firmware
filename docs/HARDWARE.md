@@ -97,6 +97,14 @@ channels from the owner's unit (Measured):
   word, D the gap between the paths in dB, and w a weight that fades between 0 and 1.
 - The firmware fades to the low-gain path when the high-gain path nears −3 dBFS, and back when it
   stays below −9 dBFS. At 192 kHz a fade takes about 10 ms.
+- "Stays below" is an envelope of the low-gain word: it jumps up to any louder sample at once and
+  falls 20 dB every 1.2 s at 192 kHz (Firmware; Measured on `261202_0171_3-4.wav`, where this rule
+  gives the three switch-back times within 5 ms). The envelope reads one sample per input block, so
+  the fall should be 20 dB every 0.6 s at 44.1 to 96 kHz (Not confirmed). A single peak at −3 dBFS
+  keeps an input on the low-gain path for about 0.36 s at 192 kHz; a peak at 0 dBFS, about 0.54 s.
+- While an input is on the low-gain path its noise is higher by up to D dB. In the same file
+  (LEVEL 20, D 10 dB, a quiet ultrasonic mic on input 3) the noise did not change below 40 kHz and
+  rose 5 dB at 70 to 80 kHz and 9 dB above 90 kHz (Measured).
 - Each 32-bit word carries 22 bits: the low 10 bits are always zero, so the step is 2^−21 of full
   scale.
 - D is half the LEVEL setting in dB, within 0.05 dB in 67 of the 71 channels where both gain paths
