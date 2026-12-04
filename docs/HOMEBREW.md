@@ -2363,6 +2363,34 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 68 test file: low gain on the meters (built 2026-12-05, not yet installed)
+
+`work/patch75/#PortaX8_0300.203` (B300, SHA-256 `78f0c3eb…fad5021c`). This file is B299 (Step 67) plus one change;
+the checks of Steps 50 to 67 still apply. All the checks in `tools/x8patch.py` pass, and two builds give the same
+file. **Not tested on the unit.**
+
+- **What it adds.** `low gain` beside a meter while its input is on its low-gain path, and the meter's red starting
+  where that input moves there (-1 dBFS with `High gain up to -1 dBFS`). How it works:
+  [Low gain on the meters](#low-gain-on-the-meters-2026-12-05).
+- **No new hook.** The DSP task reads the stock merge state.
+
+**Memory.** Patch region free: 320 bytes (992 fewer than B299). DTCM free: 1,924 bytes (16 fewer). ITCM free:
+6,592 bytes. Header version 29.
+
+**What to check.** Same set-up as Step 67: EXT MIC on input 3, LEVEL 20, 192 kHz, Listen to set to input 3 and 4.
+
+1. **Quiet.** No `low gain`. Red only in the last two segments, which light from about -2.1 and -0.6 dBFS.
+2. **One clap.** `low gain` comes up beside input 3 as the clap reaches the red. It goes 0.5 s after the noise
+   above 70 kHz falls back in the waterfall, which takes 0.4 to 1.3 s on stock. Input 4's row stays clear if its mic
+   is far away.
+3. **Faster return on.** The same clap: `low gain` for about 0.6 s. Is it ever missed while recording?
+4. **High gain up to -1 dBFS on.** A tone between -3 and -1 dBFS: yellow to the end, no red, no `low gain`. Louder:
+   the last segment red, and `low gain`.
+5. **The mix.** Listen to MANUAL's mix: one `low gain` between the L and R rows on a clap, and red from -3 dBFS
+   whatever the switch.
+6. **No mark.** BAT PLAYBACK, EXT IN, and the included mics on inputs 1 and 2 never show `low gain`.
+7. **Recording.** Start a take and clap: does `low gain` still show (the screen redraws 5 times a second then)?
+
 ## Step 67 test file: two switches for the high-gain and low-gain paths (built 2026-12-05, not yet installed)
 
 `work/patch74/#PortaX8_0299.203` (B299, SHA-256 `aed8e2fb…0091eddb`). This file is B298 (Step 66) plus one change; the checks of
@@ -5391,6 +5419,49 @@ CPU test's state (`bat_app::CpuTest`, 2,136 bytes, at 0x87EFF000), touched once 
 the detector history's column times (`bat_app::HistoryCentres`, 1,280 bytes, at 0x87EFFA00), written once per
 spectrum column and read once per marked call. That leaves 1,312 bytes free, so a plain `cargo build` links as
 well as `tools/build.sh`, whose shorter source paths save 192 bytes.
+
+## Low gain on the meters (2026-12-05)
+
+From B300 the BAT DETECTOR screen's meters show when an input is on its low-gain path, and where it moves there.
+**Not tested on the unit.** Pictures (before and after, rendered on a computer):
+`work/low-gain-meter/compare-meters.png`, with each state at 1:1 in `work/low-gain-meter/before` and `after`.
+
+**What shows.**
+
+- `low gain`, in white, at the right end of a meter's row while that meter's input is on its low-gain path. The
+  meters are 32 px shorter to make room (236 px, still -72 to 0 dBFS), in BAT PLAYBACK too, and `dB` now follows
+  `0` on the scale. The pictures in `docs/screens` still show the old meters.
+- On MANUAL's mix (the meters say L and R), one `low gain` between the two rows while any input that a track turned
+  on hears is on its low-gain path. The patch does not read the mixer's pan, so it cannot say which side.
+- None in BAT PLAYBACK, for EXT IN, for inputs 1 and 2 (they have two paths too, but their levels were not worked out),
+  or while the gap between the paths is fixed (byte 0x2A2DC is 1).
+- The meter is red from where the input moves to its low-gain path: -3 dBFS on a stock X8, -1 dBFS with
+  `High gain up to -1 dBFS`. On the mix it stays at -3 dBFS, since the mix's level is not an input's level. A segment
+  is red when the level that lights it is above that point; the last segment lights at -0.6 dBFS, so with the switch
+  on, only that one is red.
+
+**Where it comes from.** The firmware's own merge state for the input's channel (block at ITCM 0x29CAC + 0x48 ×
+channel), read by the DSP task, so it follows whatever the switches are set to:
+
+- On the low-gain path means the crossfade position k (+ 0x38) is above 0. k rises from 0 as the 10 ms fade to the
+  low-gain path starts and is back at 0 when the fade back ends, so both fades count: the low-gain path's noise is in
+  the sound for all of that time.
+- Where red starts is 20 log10 of the level at + 0x30 (on the low-gain path's scale) times the make-up gain at
+  + 0x08 (10^(D/20)), worked out each time the screen's status is updated. The patch uses a short series for the
+  logarithm: libm's `log10f` is inlined wherever it is called, about 300 bytes each time.
+- The channel of each input comes from the track's INPUT SELECT byte, as for the sound the app hears.
+
+**Short stays.** The DSP task reads k before and after each run of input, so readings are at most about 60 ms apart
+(a pass of up to 30 ms, or the drawing and the copy to the display), plus any time a recording task holds it. A stay
+on the low-gain path lasts at least about 100 ms (10 ms fade, 90 ms for the envelope to fall 6 dB with the faster
+return, 10 ms fade back), so none is missed. Each reading the app gets keeps `low gain` up for 0.5 s more
+(`LOW_GAIN_SHOWN_S`). The screen redraws 10 times a second, 5 while recording and 2 with the light dimmed or the mix
+muted, and a redraw waits at most 0.5 s while input backs up, so even the shortest stay is on at least one frame. A
+stay shows for its own length plus 0.5 s: 0.9 to 1.8 s after one loud sound on stock (stays of 0.4 to 1.3 s), about
+0.6 s with the faster return. The 1.5 s of the peak-hold mark would hide that difference.
+
+**Room.** About 1 KB of the patch region: the new code is in `gain_switch::watch` and `sample`, `inputs::on_channels`
+and `gain_paths::db`. 320 bytes are left (128 with a plain `cargo build`).
 
 ## Time zone in exFAT file entries (2026-11-28)
 

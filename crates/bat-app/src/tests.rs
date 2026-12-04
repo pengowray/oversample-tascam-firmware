@@ -1868,3 +1868,109 @@ fn gain_path_switches() {
     assert!(layout::RECORD_LATER.bottom_right().unwrap().y < layout::SETTINGS_NOTE - 12);
     assert!(layout::RECORD_RETURN.top_left.y > layout::RECORD_POWER.bottom_right().unwrap().y);
 }
+
+/// A sine at `db` dBFS, `seconds` long.
+fn tone_at(db: f32, seconds: f32) -> Vec<f32> {
+    let amp = 10f32.powf(db / 20.0);
+    (0..(FS * seconds) as usize).map(|i| amp * (i as f32 * 0.05).sin()).collect()
+}
+
+/// The low-gain mark stays at least `LOW_GAIN_SHOWN_S`, however short the stay on the low-gain
+/// path, and only on the meter of the input that was on it.
+#[test]
+fn the_low_gain_mark_stays_long_enough_to_be_seen() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    let quiet = tone_at(-40.0, 0.01);
+    run(&mut app, &quiet, 960);
+    assert!(!app.meters.iter().any(Meter::low_gain_shown));
+    // Seen once, between two chunks.
+    app.note_low_gain([true, false]);
+    run(&mut app, &quiet, 960);
+    assert_eq!(app.meters.map(|m| m.low_gain_shown()), [true, false]);
+    // Still shown just before LOW_GAIN_SHOWN_S, gone just after.
+    let mut shown_for = 0.01;
+    while app.meters[0].low_gain_shown() {
+        run(&mut app, &quiet, 960);
+        shown_for += 0.01;
+        assert!(shown_for < 1.0);
+    }
+    assert!((shown_for - LOW_GAIN_SHOWN_S).abs() < 0.015, "{shown_for}");
+    // A long stay is shown for all of it: each note starts the time again.
+    app.note_low_gain([false, true]);
+    for _ in 0..80 {
+        run(&mut app, &quiet, 960);
+        app.note_low_gain([false, true]);
+    }
+    assert_eq!(app.meters.map(|m| m.low_gain_shown()), [false, true]);
+}
+
+/// The meter is red from where the input moves to its low-gain path: -3 dBFS on a stock X8,
+/// -1 dBFS with the later switch.
+#[test]
+fn the_meter_is_red_where_low_gain_starts() {
+    use embedded_graphics::pixelcolor::raw::RawU16;
+    use embedded_graphics::prelude::RawData;
+    let raw = |c: embedded_graphics::pixelcolor::Rgb565| RawU16::from(c).into_inner();
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_inputs([Some(InputName { short: "3", long: "Input 3" }), Some(InputName { short: "4", long: "Input 4" })]);
+    // The colour of each lit segment of the first meter, from its right end.
+    let mut reds = |app: &mut BatApp, db: f32| {
+        run(app, &tone_at(db, 0.1), 960);
+        let pixels = draw(app);
+        let y = layout::METER_Y[0] as usize + 2;
+        let mut x = layout::METER_X;
+        let mut red = 0;
+        while x + 4 <= layout::METER_X + layout::METER_W {
+            if pixels[y * WIDTH + x as usize + 1] == raw(palette::METER_RED) {
+                red += 1;
+            }
+            x += 5;
+        }
+        red
+    };
+    assert_eq!(reds(&mut app, -2.0), 1);
+    assert_eq!(reds(&mut app, -0.3), 2);
+    assert_eq!(reds(&mut app, -4.0), 0);
+    app.set_low_gain_from([Some(-1.0), None]);
+    assert_eq!(reds(&mut app, -2.0), 0);
+    assert_eq!(reds(&mut app, -0.3), 1);
+    app.set_low_gain_from([None, None]);
+    assert_eq!(reds(&mut app, -2.0), 1);
+}
+
+/// "low gain" shows beside the meter of the input on its low-gain path, and once beside both
+/// meters on the mix, which has no input of its own.
+#[test]
+fn low_gain_shows_beside_its_meter() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_mix_available(true);
+    app.set_inputs([Some(InputName { short: "3", long: "Input 3" }), Some(InputName { short: "4", long: "Input 4" })]);
+    // Rows of white text right of the meters.
+    let text_rows = |app: &BatApp| -> Vec<usize> {
+        let pixels = draw(app);
+        (50..96).filter(|&y| (layout::LOW_GAIN_X as usize..WIDTH).any(|x| pixels[y * WIDTH + x] == 0xffff)).collect()
+    };
+    let quiet = tone_at(-40.0, 0.01);
+    for feed in [Feed::Inputs, Feed::Mix] {
+        app.set_feed(feed);
+        run(&mut app, &quiet, 960);
+        assert!(text_rows(&app).is_empty());
+    }
+    app.set_feed(Feed::Inputs);
+    app.note_low_gain([false, true]);
+    run(&mut app, &quiet, 960);
+    let second = text_rows(&app);
+    assert!(
+        second.iter().all(|&y| (layout::METER_Y[1] - 3..=layout::METER_Y[1] + 8).contains(&(y as i32))),
+        "{second:?}"
+    );
+    assert!(!second.is_empty());
+    app.set_feed(Feed::Mix);
+    let mix = text_rows(&app);
+    let middle = (layout::METER_Y[0] + layout::METER_Y[1]) / 2;
+    assert!(mix.iter().all(|&y| (middle - 3..=middle + 8).contains(&(y as i32))), "{mix:?}");
+    assert!(!mix.is_empty());
+}

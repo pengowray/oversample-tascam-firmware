@@ -200,7 +200,11 @@ fn feed(app: &mut BatApp<'static>, budget: u32, time_blocks: u32) {
         play(app, time_blocks);
     } else {
         update_mix_silence(app);
+        // Before and after the input, so the meters see a stay on the low-gain path of 100 ms
+        // or more (gaps here are up to about 60 ms: a pass, or the drawing and the copy).
+        super::gain_switch::sample(app);
         process_input(app, budget, time_blocks);
+        super::gain_switch::sample(app);
         drop_backlog(app);
     }
 }

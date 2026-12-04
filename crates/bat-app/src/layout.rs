@@ -75,7 +75,12 @@ pub fn list_row_at(y: i32) -> Option<usize> {
 /// Meters for the two inputs, from -72 to 0 dBFS. The stock meters stop at
 /// -48 dBFS, but 32-bit float bat recordings often peak below that.
 pub const METER_X: i32 = 22;
-pub const METER_W: i32 = 268;
+/// Leaves room on the right for "low gain" while an input is on its low-gain path. With
+/// segments every 5 px the last one lights at -0.6 dBFS, so it can still turn red when the
+/// low-gain path starts at -1 dBFS (at 268 px it lit at -1.1 dBFS).
+pub const METER_W: i32 = 236;
+/// Where "low gain" starts.
+pub const LOW_GAIN_X: i32 = 268;
 pub const METER_Y: [i32; 2] = [66, 76];
 pub const METER_H: i32 = 6;
 pub const METER_SCALE_BASELINE: i32 = 92;

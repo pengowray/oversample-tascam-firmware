@@ -11,10 +11,14 @@
 //! the patch's libm, so it uses no libm: the levels are the stock ones times a constant.
 
 use core::ptr;
-use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU32, Ordering::Relaxed};
 
-use x8_patch::gain_paths::{fast_release, later_levels, stock_levels_valid, stock_release};
+use bat_app::{BatApp, Feed};
+use x8_patch::gain_paths::{
+    fast_release, later_levels, low_gain_from_db, meters_on_low_gain, stock_levels_valid, stock_release,
+};
 
+use super::inputs::{Input, on_channels};
 use super::state::{PLAYBACK, SCREEN_APP};
 use super::switches::{self, FASTER_RETURN, LATER_LOW_GAIN};
 use super::{Handler, app_byte, rate_class, read_byte, stock, system_mode, without_interrupts};
@@ -150,4 +154,71 @@ pub(super) fn take_started(bat_take: bool) {
 /// What was in effect in every input 3 to 6 as the last bat take started: [`FAST`] and [`LATER`] bits.
 pub(super) fn for_take() -> u8 {
     TAKE.load(Relaxed)
+}
+
+/// For each of the two meters, a bit for each channel whose low-gain path it shows: the first
+/// meter in the low byte. Set as the screen's status is updated, read by [`sample`].
+static WATCHED: AtomicU16 = AtomicU16::new(0);
+
+/// The channels with two gain paths that the meters can show, a bit each: inputs 3 to 6 while
+/// the gap between their paths follows their gain (as the switches need), and not INPUT 5 and 6
+/// while they carry EXT IN. Inputs 1 and 2 also have two paths, with levels not worked out.
+#[inline(never)]
+fn two_paths() -> u8 {
+    if read_byte(stock::MERGE_FIXED_GAP) != 0 {
+        return 0;
+    }
+    let last = if read_byte(stock::MERGE_OFF_5_6) == 1 { 4 } else { CHANNELS };
+    let mut bits = 0;
+    for channel in FIRST..last {
+        // SAFETY: a word of the stock merge state.
+        if unsafe { ptr::read_volatile(field(channel, stock::MERGE_MAKEUP)) } >= 1.0 {
+            bits |= 1 << channel;
+        }
+    }
+    bits
+}
+
+/// As the screen's status is updated, in the DSP task: which channels each meter shows the
+/// low-gain path of, and where each meter turns red. `inputs` are the two the app hears. On
+/// MANUAL's mix both meters show every input the tracks turned on hear, and stay red from the
+/// stock level, since the mix's level is not an input's level. BAT PLAYBACK shows none.
+#[inline(never)]
+pub(super) fn watch(app: &mut BatApp<'static>, inputs: [Option<Input>; 2]) {
+    let mix = app.feed() == Feed::Mix;
+    let shown = if PLAYBACK.load(Relaxed) || system_mode() > 1 { 0 } else { two_paths() };
+    let rows = if mix {
+        [on_channels() & shown; 2]
+    } else {
+        inputs.map(|input| input.and_then(|input| input.channel).map_or(0, |c| 1u8 << c) & shown)
+    };
+    WATCHED.store(u16::from(rows[0]) | u16::from(rows[1]) << 8, Relaxed);
+    app.set_low_gain_from(rows.map(|bits| {
+        if mix || bits == 0 {
+            return None;
+        }
+        let channel = bits.trailing_zeros() as usize;
+        // SAFETY: words of the stock merge state.
+        let (to_low, makeup) = unsafe {
+            (
+                ptr::read_volatile(field(channel, stock::MERGE_TO_LOW)),
+                ptr::read_volatile(field(channel, stock::MERGE_MAKEUP)),
+            )
+        };
+        low_gain_from_db(to_low, makeup)
+    }));
+}
+
+/// In the DSP task, before and after each run of input: tell the app which meters' inputs are
+/// on the low-gain path now. The stock crossfade position k is above 0 from the start of the
+/// fade to the low-gain path to the end of the fade back, so both 10 ms fades count.
+#[inline(never)]
+pub(super) fn sample(app: &mut BatApp<'static>) {
+    let watched = WATCHED.load(Relaxed);
+    if watched == 0 {
+        return;
+    }
+    // SAFETY: words of the stock merge state, which the audio interrupt writes.
+    let fades = core::array::from_fn(|i| unsafe { ptr::read_volatile(field(i, stock::MERGE_FADE)) });
+    app.note_low_gain(meters_on_low_gain(&fades, watched));
 }

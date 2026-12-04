@@ -10,6 +10,9 @@ use super::{read_byte, stock};
 pub(super) struct Input {
     pub(super) word: u32,
     pub(super) name: InputName,
+    /// Its channel in the stock DSP state (0 to 5 for INPUT 1 to 6), for its gain-path merge, or
+    /// `None` for EXT IN, which has one path.
+    pub(super) channel: Option<u8>,
 }
 
 /// Names for inputs 1 to 6, EXT IN and the X8's playback.
@@ -28,6 +31,7 @@ pub(super) const PLAYBACK_RIGHT: InputName = InputName { short: "R", long: "Righ
 
 /// The input a track hears, from the pair chosen for it in INPUT SELECT, or
 /// `None` for a source this firmware does not name.
+#[inline(never)]
 fn track_input(track: usize) -> Option<Input> {
     let side = track % 2;
     // SAFETY: a byte in the settings record, inside the track's record.
@@ -41,7 +45,24 @@ fn track_input(track: usize) -> Option<Input> {
         _ => return None,
     };
     let swapped = input < 2 && read_byte(stock::SWAP_INPUTS_1_2) == 1;
-    Some(Input { word: stock::INPUT_WORDS[if swapped { 1 - input } else { input }], name })
+    let heard = if swapped { 1 - input } else { input };
+    Some(Input { word: stock::INPUT_WORDS[heard], name, channel: (source != 4).then_some(heard as u8) })
+}
+
+/// The channels of the inputs that the tracks turned on hear, as a bit for each of channels 0
+/// to 5: the inputs in MANUAL's mix. EXT IN is left out.
+#[inline(never)]
+pub(super) fn on_channels() -> u8 {
+    let on = tracks_on();
+    let mut bits = 0;
+    for track in 0..stock::TRACKS {
+        if on >> track & 1 != 0
+            && let Some(Input { channel: Some(channel), .. }) = track_input(track)
+        {
+            bits |= 1 << channel;
+        }
+    }
+    bits
 }
 
 /// Whether the firmware has muted the input of every track turned on, so

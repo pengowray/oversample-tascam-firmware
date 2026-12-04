@@ -80,6 +80,46 @@ pub fn later_levels(to_b: f32, to_a: f32) -> Option<(f32, f32)> {
     (stock_levels_valid(to_b, to_a) && b < 1.0).then_some((b, a))
 }
 
+/// Where an input moves to its low-gain path, in dBFS of the file, from the merge's own level
+/// (`to_b`, on the low-gain path's scale) and its make-up gain: -3 on a stock X8, -1 with the
+/// later switch. `None` when the values are not ones the stock code writes.
+pub fn low_gain_from_db(to_b: f32, makeup: f32) -> Option<f32> {
+    let level = to_b * makeup;
+    (to_b > 0.0 && makeup >= 1.0 && level < 1.0).then(|| db(level))
+}
+
+/// For each of the two meters, whether an input it shows is on its low-gain path: `fades` are
+/// the stock crossfade positions k of channels 0 to 5, and `watched` has a bit for each channel
+/// a meter shows (the first meter in the low byte). k is above 0 from the start of the 10 ms fade
+/// to the low-gain path to the end of the fade back, so both fades count as low gain: the
+/// low-gain path's noise is in the sound for all of that time.
+#[inline(always)]
+pub fn meters_on_low_gain(fades: &[f32; 6], watched: u16) -> [bool; 2] {
+    let mut low = 0u16;
+    for (channel, &k) in fades.iter().enumerate() {
+        if k > 0.0 {
+            low |= 0x101 << channel;
+        }
+    }
+    let low = low & watched;
+    [low & 0xff != 0, low >> 8 != 0]
+}
+
+/// 20 log10(x) for a normal x above 0, within 0.001 dB. libm's log10f is inlined wherever it is
+/// called, about 300 bytes each time, and the patch region has little room.
+#[inline(never)]
+pub fn db(x: f32) -> f32 {
+    let bits = x.to_bits();
+    let exponent = ((bits >> 23) & 0xff) as i32 - 127;
+    // x = m * 2^exponent with m from 1 to 2, and ln m = 2 atanh(z) with z = (m - 1) / (m + 1),
+    // at most 1/3: four terms of the series leave an error under 2e-5.
+    let m = f32::from_bits(bits & 0x007f_ffff | 0x3f80_0000);
+    let z = (m - 1.0) / (m + 1.0);
+    let z2 = z * z;
+    let ln_m = 2.0 * z * (1.0 + z2 * (1.0 / 3.0 + z2 * (1.0 / 5.0 + z2 / 7.0)));
+    (exponent as f32 * core::f32::consts::LN_2 + ln_m) * (20.0 / LN_10)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,5 +222,51 @@ mod tests {
         assert!(later_levels(0.5, 0.6).is_none());
         assert!(later_levels(0.9, 0.3).is_none(), "0.9 x 1.26 reaches full scale");
         assert!(!stock_levels_valid(f32::NAN, 0.1));
+    }
+
+    /// The meters' red starts where the merge's level says, which is where the GUANO fields say.
+    #[test]
+    fn low_gain_starts_where_the_levels_say() {
+        for d in [0.0f32, 10.0, 20.0, 35.0] {
+            let makeup = 10f32.powf(d / 20.0);
+            let (to_b, to_a) = (10f32.powf((-3.0 - d) / 20.0), 10f32.powf((-9.0 - d) / 20.0));
+            let stock = low_gain_from_db(to_b, makeup).unwrap();
+            assert!((stock + 3.0).abs() < 0.01, "{d}: {stock}");
+            let (later, _) = later_levels(to_b, to_a).unwrap();
+            let raised = low_gain_from_db(later, makeup).unwrap();
+            assert!((raised + 1.0).abs() < 0.01, "{d}: {raised}");
+        }
+        assert_eq!(low_gain_from_db(0.0, 3.0), None);
+        assert_eq!(low_gain_from_db(0.5, 0.0), None);
+        assert_eq!(low_gain_from_db(0.5, 4.0), None);
+    }
+
+    #[test]
+    fn db_matches_log10() {
+        let mut x = 1e-6f32;
+        while x < 4.0 {
+            let want = 20.0 * (x as f64).log10();
+            assert!((super::db(x) as f64 - want).abs() < 0.001, "{x}: {} against {want}", super::db(x));
+            x *= 1.013;
+        }
+    }
+
+    #[test]
+    fn a_meter_shows_low_gain_from_the_first_step_of_the_fade() {
+        let on_3 = 1 << 2;
+        let both_mix = 0b11_1100 | 0b11_1100 << 8;
+        let mut fades = [0.0f32; 6];
+        assert_eq!(meters_on_low_gain(&fades, on_3), [false, false]);
+        // The first step of the fade to the low-gain path, and the last before the fade back ends.
+        for k in [1e-3, 0.5, 1.0, 1e-3] {
+            fades[2] = k;
+            assert_eq!(meters_on_low_gain(&fades, on_3 | 1 << 3 << 8), [true, false], "{k}");
+            assert_eq!(meters_on_low_gain(&fades, both_mix), [true, true], "{k}");
+        }
+        fades[2] = 0.0;
+        assert_eq!(meters_on_low_gain(&fades, both_mix), [false, false]);
+        // A channel no meter shows, such as INPUT 1 or EXT IN on INPUT 5, is never shown.
+        fades = [1.0, 1.0, 0.0, 0.0, 1.0, 0.0];
+        assert_eq!(meters_on_low_gain(&fades, on_3 | 1 << 3 << 8), [false, false]);
     }
 }

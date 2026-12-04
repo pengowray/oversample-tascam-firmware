@@ -32,6 +32,8 @@ pub const RECORDING: Rgb565 = rgb(0xDF252D);
 pub const METER_GREEN: Rgb565 = rgb(0x2BAF42);
 pub const METER_YELLOW: Rgb565 = rgb(0xE5C100);
 pub const METER_RED: Rgb565 = rgb(0xDF252D);
+/// "low gain" beside a meter: white, as the peak-hold mark, to be seen at a glance.
+pub const LOW_GAIN_TEXT: Rgb565 = TEXT;
 /// Title bar. Each stock app has its own title colour; this one is not used
 /// by any of them.
 pub const TITLE: Rgb565 = rgb(0x3B2E7E);

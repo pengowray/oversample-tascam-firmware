@@ -488,6 +488,7 @@ pub(super) fn update_status(app: &mut BatApp<'static>) {
         app.set_pause_option_available(false);
         app.set_power_option_available(true);
         app.set_inputs([Some(PLAYBACK_LEFT), Some(PLAYBACK_RIGHT)]);
+        super::gain_switch::watch(app, [None, None]);
     } else {
         app.set_input_kind(InputKind::Live);
         app.set_mix_available(true);
@@ -503,6 +504,7 @@ pub(super) fn update_status(app: &mut BatApp<'static>) {
         let words = first.map_or(NO_INPUT_WORDS, |first| first.word | second.unwrap_or(first).word << 8);
         HEARD_WORDS.store(words, Relaxed);
         app.set_inputs([first, second].map(|input| input.map(|input| input.name)));
+        super::gain_switch::watch(app, [first, second]);
     }
     super::switches::copy_from_app(app, !PLAYBACK.load(Relaxed) && !app.mix_file());
     if super::pauses::REFUSED.swap(false, Relaxed) {

@@ -507,6 +507,15 @@ pub const MERGE_STEP: usize = 0x48;
 pub const MERGE_RELEASE: usize = 0x1c;
 pub const MERGE_TO_LOW: usize = 0x30;
 pub const MERGE_TO_HIGH: usize = 0x34;
+/// The make-up gain the low-gain path is brought up by, the target the current value moves
+/// towards: 10^(D/20), D being the gap between the paths in dB. The level at + 0x30 times this is
+/// where the input moves to its low-gain path, on the file's scale.
+pub const MERGE_MAKEUP: usize = 0x08;
+/// The crossfade position k: 0 on the high-gain path, rising to 1 as the input fades to the
+/// low-gain path (10 ms at 192 kHz), back to 0 as it fades back.
+pub const MERGE_FADE: usize = 0x38;
+/// DSP state + 0x623: 1 when INPUT 5 and 6 carry EXT IN, which turns their merge off.
+pub const MERGE_OFF_5_6: *const u8 = 0x0002_a2cf as *const u8;
 /// The sample rate in Hz (DSP state + 0x614).
 pub const DSP_RATE: *const u32 = 0x0002_a2c0 as *const u32;
 /// DSP state + 0x630: 0 while the levels of inputs 3 to 6 follow their gain setting (MANUAL among

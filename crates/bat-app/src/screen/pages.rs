@@ -20,6 +20,8 @@ use crate::{BatApp, Mode, RemoteCommand, RemoteResult, Setting, qr};
 /// In the title bar of the main screen while the remote's switch is on. Muted while it waits for
 /// a tone, and in the accent colour while the chime decoders run.
 pub(super) const TITLE_LABEL: &str = "REMOTE";
+/// Beside a meter while its input is on its low-gain path (beside both meters on the mix).
+pub(super) const LOW_GAIN: &str = "low gain";
 
 pub(super) const REMOTE_NAME: &str = "Phone remote (experimental)";
 pub(super) const REMOTE_HELP: [&str; 2] =

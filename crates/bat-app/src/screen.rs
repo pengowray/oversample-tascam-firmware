@@ -488,10 +488,13 @@ fn meters(app: &BatApp, fb: Fb) {
         (Feed::Mix, _) => [Some("L"), Some("R")],
         (Feed::Inputs, inputs) => inputs.map(|input| input.map(|input| input.short)),
     };
+    // On the mix, one mark for both meters: the host cannot say which side an input is on.
+    let per_input = app.feed() == Feed::Inputs;
+    let mut mix_low_gain = false;
     for ((meter, &y), name) in app.meters.iter().zip(&METER_Y).zip(names) {
         let Some(name) = name else { continue };
         text(fb, &SMALL, name, 8, y + 6, LEFT, TEXT_MUTED);
-        let Meter { level_db, hold_db, .. } = *meter;
+        let Meter { level_db, hold_db, low_gain_from_db, .. } = *meter;
         let mut x = METER_X;
         while x + SEGMENT <= METER_X + METER_W {
             // The level at this segment's right edge.
@@ -499,7 +502,8 @@ fn meters(app: &BatApp, fb: Fb) {
             let lit = db <= level_db || (x == METER_X && level_db > METER_MIN_DB);
             let color = match (lit, db) {
                 (false, _) => rgb_dim(),
-                (true, d) if d > -3.0 => METER_RED,
+                // Red where the input is on its low-gain path.
+                (true, d) if d > low_gain_from_db => METER_RED,
                 (true, d) if d > -12.0 => METER_YELLOW,
                 _ => METER_GREEN,
             };
@@ -510,6 +514,16 @@ fn meters(app: &BatApp, fb: Fb) {
             let hx = meter_x(hold_db).min(METER_X + METER_W - 2);
             fill(fb, Rectangle::new(Point::new(hx, y), Size::new(2, METER_H as u32)), TEXT);
         }
+        if meter.low_gain_shown() {
+            if per_input {
+                text(fb, &SMALL, pages::LOW_GAIN, LOW_GAIN_X, y + 6, LEFT, LOW_GAIN_TEXT);
+            }
+            mix_low_gain = true;
+        }
+    }
+    if mix_low_gain && !per_input {
+        let y = (METER_Y[0] + METER_Y[1]) / 2 + 6;
+        text(fb, &SMALL, pages::LOW_GAIN, LOW_GAIN_X, y, LEFT, LOW_GAIN_TEXT);
     }
     for db in [-72.0f32, -48.0, -24.0, -12.0, -6.0, 0.0] {
         let x = meter_x(db);
@@ -529,7 +543,7 @@ fn meters(app: &BatApp, fb: Fb) {
         };
         text(fb, &SMALL, format_args!("{}", db as i32), x, METER_SCALE_BASELINE, align, TEXT_MUTED);
     }
-    text(fb, &SMALL, "dB", 314, METER_SCALE_BASELINE, RIGHT, TEXT_MUTED);
+    text(fb, &SMALL, "dB", METER_X + METER_W + 4, METER_SCALE_BASELINE, LEFT, TEXT_MUTED);
 }
 
 /// Unlit meter segments.

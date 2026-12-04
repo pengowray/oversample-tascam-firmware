@@ -459,24 +459,52 @@ impl<T: Copy> Recent<T> {
     }
 }
 
+/// The level at which an input with two gain paths moves to its low-gain path, when the host
+/// gives none: the X8's stock level. The meters are red from here.
+pub const STOCK_LOW_GAIN_FROM_DB: f32 = -3.0;
+
+/// How long a meter keeps showing that its input was on its low-gain path, after the last time
+/// the host saw it there. The X8 redraws the screen at least twice a second (a redraw waits at
+/// most 0.5 s while input backs up), so even the shortest stay (about 0.1 s) is on a frame, and
+/// a stock stay (0.4 to 1.3 s after one loud sound) still shows longer than one with the faster
+/// return. The peak hold's 1.5 s would hide that difference.
+pub const LOW_GAIN_SHOWN_S: f32 = 0.5;
+
 /// Input level meter for one channel, in dBFS.
 #[derive(Clone, Copy)]
 struct Meter {
     level_db: f32,
     hold_db: f32,
     hold_left: u32,
+    /// Seconds left to show that the input is on its low-gain path.
+    low_gain_left_s: f32,
+    /// Where the input moves to its low-gain path, in dBFS: the meter is red from here.
+    low_gain_from_db: f32,
 }
 
 impl Meter {
     const FLOOR_DB: f32 = -90.0;
 
     const fn new() -> Self {
-        Self { level_db: Self::FLOOR_DB, hold_db: Self::FLOOR_DB, hold_left: 0 }
+        Self {
+            level_db: Self::FLOOR_DB,
+            hold_db: Self::FLOOR_DB,
+            hold_left: 0,
+            low_gain_left_s: 0.0,
+            low_gain_from_db: STOCK_LOW_GAIN_FROM_DB,
+        }
     }
 
-    /// Add a chunk's peak. The bar falls 20 dB per second; the hold mark
-    /// stays 1.5 s.
-    fn update(&mut self, peak: f32, chunk_s: f32) {
+    /// Whether to show that the input is on its low-gain path.
+    fn low_gain_shown(&self) -> bool {
+        self.low_gain_left_s > 0.0
+    }
+
+    /// Add a chunk's peak, and whether the input was on its low-gain path during it. The bar
+    /// falls 20 dB per second; the hold mark stays 1.5 s; the low-gain mark stays
+    /// [`LOW_GAIN_SHOWN_S`].
+    fn update(&mut self, peak: f32, chunk_s: f32, low_gain: bool) {
+        self.low_gain_left_s = if low_gain { LOW_GAIN_SHOWN_S } else { (self.low_gain_left_s - chunk_s).max(0.0) };
         let db = if peak > 0.0 { 20.0 * libm::log10f(peak) } else { Self::FLOOR_DB };
         self.level_db = db.max(self.level_db - 20.0 * chunk_s).max(Self::FLOOR_DB);
         if db >= self.hold_db {
@@ -686,6 +714,8 @@ pub struct BatApp<'a> {
     last_out: [f32; 2],
 
     meters: [Meter; 2],
+    /// For each meter, whether the host saw its input on the low-gain path since the last chunk.
+    low_gain_seen: [bool; 2],
     recording: bool,
     recorded_samples: u64,
     /// The recorder's state and take length in seconds, when a recorder
@@ -908,6 +938,7 @@ impl<'a> BatApp<'a> {
             field!((*this).switch_left).write(0);
             field!((*this).last_out).write([0.0; 2]);
             field!((*this).meters).write([Meter::new(); 2]);
+            field!((*this).low_gain_seen).write([false; 2]);
             field!((*this).recording).write(false);
             field!((*this).recorded_samples).write(0);
             field!((*this).external_recorder).write(None);
@@ -1531,6 +1562,24 @@ impl<'a> BatApp<'a> {
 
     pub fn inputs(&self) -> [Option<InputName>; 2] {
         self.inputs
+    }
+
+    /// For each meter, whether its input is on its low-gain path now. Call it as often as the
+    /// state can change, at least every 100 ms: a meter keeps the mark for the next chunk
+    /// [`process`](Self::process) takes and [`LOW_GAIN_SHOWN_S`] after. On the host's mix,
+    /// pass the same for both: the screen shows one mark for the mix.
+    pub fn note_low_gain(&mut self, inputs: [bool; 2]) {
+        for (seen, now) in self.low_gain_seen.iter_mut().zip(inputs) {
+            *seen |= now;
+        }
+    }
+
+    /// For each meter, the level in dBFS at which its input moves to its low-gain path, or
+    /// `None` for [`STOCK_LOW_GAIN_FROM_DB`]. The meter is red from there.
+    pub fn set_low_gain_from(&mut self, inputs: [Option<f32>; 2]) {
+        for (meter, from) in self.meters.iter_mut().zip(inputs) {
+            meter.low_gain_from_db = from.unwrap_or(STOCK_LOW_GAIN_FROM_DB);
+        }
     }
 
     /// Offer the host's stereo mix in Listen to. The host reads the choice with
@@ -2581,8 +2630,8 @@ impl<'a> BatApp<'a> {
             out_l[..n].fill(0.0);
             out_r[..n].fill(0.0);
             let seconds = n as f32 / self.sample_rate;
-            for meter in &mut self.meters {
-                meter.update(0.0, seconds);
+            for (meter, low_gain) in self.meters.iter_mut().zip(&mut self.low_gain_seen) {
+                meter.update(0.0, seconds, core::mem::take(low_gain));
             }
             self.idle_frames = self.idle_frames.saturating_add(n as u32);
             return;
@@ -2708,8 +2757,8 @@ impl<'a> BatApp<'a> {
         let chunk_s = len as f32 / self.sample_rate;
         let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         self.stages.start();
-        self.meters[0].update(peak(first), chunk_s);
-        self.meters[1].update(peak(second), chunk_s);
+        self.meters[0].update(peak(first), chunk_s, core::mem::take(&mut self.low_gain_seen[0]));
+        self.meters[1].update(peak(second), chunk_s, core::mem::take(&mut self.low_gain_seen[1]));
         self.remote.add_noise(first);
         self.stages.lap(Stage::Input);
 
