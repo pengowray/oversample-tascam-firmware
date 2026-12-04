@@ -11,8 +11,8 @@ use super::{
 };
 use crate::layout::{
     PHONE_CLOCK, PHONE_CODE, PHONE_CODE_BASELINE, PHONE_CODE_RIGHT, PHONE_REMOTE, QR_MARGIN, QR_MODULE, QR_TEXT_X,
-    RECORD_GUANO, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, SOUND_MUTE, SOUND_SPEAKER, TESTS_BACKLIGHT,
-    TESTS_CPU_TEST, TESTS_DEBUG, TESTS_DRAW, panel_switch, phone_time, qr_card,
+    RECORD_GUANO, RECORD_LATER, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, RECORD_RETURN, SOUND_MUTE, SOUND_SPEAKER,
+    TESTS_BACKLIGHT, TESTS_CPU_TEST, TESTS_DEBUG, TESTS_DRAW, panel_switch, phone_time, qr_card,
 };
 use crate::palette::*;
 use crate::{BatApp, Mode, RemoteCommand, RemoteResult, Setting, qr};
@@ -55,6 +55,15 @@ pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SET
 pub(super) const POWER_NAME: &str = "Run from batteries on weak USB";
 pub(super) const POWER_STATE: [&str; 2] =
     ["A USB supply under 1.5 A can turn on POWER SAVE MODE", "The X8 runs on its batteries, unless they are low"];
+/// Each input from 3 to 6 is read on a high-gain and a low-gain path, and moves to the low-gain
+/// one, which is noisier, for loud sounds. The X8 patch can make it come back sooner.
+pub(super) const RETURN_NAME: &str = "Faster return to high gain";
+pub(super) const RETURN_STATE: [&str; 2] =
+    ["High gain returns as on a stock X8", "High gain returns 4 times sooner at 192 kHz"];
+/// And can leave it on the high-gain path for 2 dB more, with less room before clipping.
+pub(super) const LATER_NAME: &str = "High gain up to -1 dBFS";
+pub(super) const LATER_STATE: [&str; 2] =
+    ["Low gain starts at -3 dBFS", "Low gain starts at -1 dBFS. More risk of clipping"];
 /// In the recording bar while Mute while recording silences the headphones.
 pub(super) const MUTED_LABEL: &str = "MUTED";
 /// On the main screen while the sound would go to the X8's speaker and the app is silent, so the
@@ -205,6 +214,14 @@ pub(super) fn record(app: &BatApp, fb: Fb) {
         let selected = app.selected_setting() == Setting::CellsOnWeakUsb;
         let on = app.cells_on_weak_usb();
         switch_panel(fb, RECORD_POWER, POWER_NAME, &[state(&POWER_STATE, on)], on, selected);
+    }
+    if app.gain_switch_available() {
+        let selected = app.selected_setting();
+        let on = app.faster_return();
+        let line = state(&RETURN_STATE, on);
+        switch_panel(fb, RECORD_RETURN, RETURN_NAME, &[line], on, selected == Setting::FasterReturn);
+        let on = app.later_low_gain();
+        switch_panel(fb, RECORD_LATER, LATER_NAME, &[state(&LATER_STATE, on)], on, selected == Setting::LaterLowGain);
     }
 }
 

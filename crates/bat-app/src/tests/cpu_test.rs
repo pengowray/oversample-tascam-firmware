@@ -305,14 +305,14 @@ fn the_view_button_shows_only_with_a_stage_clock_and_switches_tables() {
     app.open_cpu_test();
     let view = layout::CPU_TEST_VIEW.center();
     app.touch(view.x, view.y);
-    assert_eq!(app.bufs.cpu_test.view, View::Totals, "no clock, so no button");
+    assert_eq!(app.cpu_test.view, View::Totals, "no clock, so no button");
     app.set_stage_clock(&TICKS, 48_000);
     app.touch(view.x, view.y);
-    assert_eq!(app.bufs.cpu_test.view, View::Stages);
+    assert_eq!(app.cpu_test.view, View::Stages);
     let mut pixels = vec![0u16; WIDTH * HEIGHT];
     app.render(&mut Rgb565Buffer::new(&mut pixels, WIDTH, HEIGHT));
     app.touch(view.x, view.y);
-    assert_eq!(app.bufs.cpu_test.view, View::Totals);
+    assert_eq!(app.cpu_test.view, View::Totals);
 }
 
 /// Run every row of the pass under way.
@@ -347,7 +347,7 @@ fn from_standby_it_records_a_take_for_a_second_pass_and_stops_it() {
     assert!(!app.cpu_test_running());
     assert_eq!(app.take_remote_command(), Some(RecorderCommand::Stop), "the test stops its own take");
 
-    let test = &app.bufs.cpu_test;
+    let test = &app.cpu_test;
     assert!(test.both_passes());
     assert!(test.pass_rows(0).iter().all(|row| row.result.unwrap().recorder == Some(Recorder::Standby)));
     assert!(test.pass_rows(1).iter().all(|row| row.result.unwrap().dsp_percent == 45));
@@ -357,7 +357,7 @@ fn from_standby_it_records_a_take_for_a_second_pass_and_stops_it() {
     assert!(!log.contains("not run"), "{log}");
     assert_eq!(app.take_cpu_test_log(&mut [0; 16]), None, "taken once");
     app.cpu_test_log_saved();
-    assert_eq!(app.bufs.cpu_test.log, crate::cpu_test::Log::Saved);
+    assert_eq!(app.cpu_test.log, crate::cpu_test::Log::Saved);
 
     // The tabs switch the table between the passes.
     let tab = layout::CPU_TEST_PASS_TABS[0].center();
@@ -395,7 +395,7 @@ fn while_recording_it_runs_one_pass_and_leaves_the_take_alone() {
     run_pass(&mut app, &mut figures, 30);
     assert!(!app.cpu_test_running());
     assert_eq!(app.take_remote_command(), None);
-    assert!(!app.bufs.cpu_test.both_passes());
+    assert!(!app.cpu_test.both_passes());
     assert!(the_log(&mut app).contains("Recording for every row."));
 }
 

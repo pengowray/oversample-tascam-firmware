@@ -330,6 +330,7 @@ mod tests {
                 pauses: None,
                 xri: crate::take_guano::xri_in_header(&f[..5548]),
                 inputs: None,
+                gain_switching: 0,
             };
             let mut chunk = [0u8; 1024];
             let n = crate::take_guano::write_chunk(&header, &recorder, &mut chunk).unwrap();

@@ -64,6 +64,13 @@ BUILDS = {
             # Literal that 0x80dd2cfc installs as the key handler from record
             # standby until the end of a take; nothing else reads it.
             ("recording screen key handler", 0x80DD3A24, 0x80DD3F9D, "rec_key_hook"),
+            # The literal of the veneer at 0x80dcf840 (`ldr.w pc,[pc,#0]`) to ITCM FUN_000173c8, which
+            # sets a channel's gain-path merge: its switching levels, and the release of all six
+            # channels. The veneer's only caller is the input gain change FUN_80dcfb90 (one `bl` at
+            # 0x80dcfce4 that every input reaches), and nothing else holds 0x000173c9. The hook
+            # calls it and then writes its own values (docs/HOMEBREW.md, "Switching between the
+            # gain paths").
+            ("gain-path merge setter", 0x80DCF844, 0x000173C9, "merge_gain_hook"),
         ],
         "branches": [
             # The USER SETTINGS 2 and 3 tiles' handlers end
@@ -242,13 +249,13 @@ HEADER_FIELDS = ["magic", "version", "key_hook", "rec_key_hook", "touch_hook", "
                  "power_off_save_hook", "open_take_hook", "file_mask_hook", "guano_hook", "usb_init_hook",
                  "usb_alt_hook", "phantom_off_hook", "usb_reset_hook", "speaker_hook", "output_power_hook",
                  "hold_hook", "stamp_hook", "new_entry_hook", "set_clock_hook", "bluetooth_hook",
-                 "bluetooth_gate_hook", "bluetooth_connect_hook",
+                 "bluetooth_gate_hook", "bluetooth_connect_hook", "merge_gain_hook",
                  "logo_lower",
                  "logo_upper_y", "logo_lower_y", "build"]
-HEADER_FORMAT = "<4s49I"
+HEADER_FORMAT = "<4s50I"
 # The packer writes the update file's build number here, for the CPU test to show.
 BUILD_OFFSET = struct.calcsize(HEADER_FORMAT) - 4
-HEADER_VERSION = 28
+HEADER_VERSION = 29
 
 B_W, BL = 0x9000, 0xD000   # bits 15, 14 and 12 of the second halfword
 

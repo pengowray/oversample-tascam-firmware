@@ -39,7 +39,7 @@ use bat_dsp::pitch_shift::{PitchChannel, PitchShifter};
 use bat_dsp::spectrum::{Column, SpectrumAnalyzer};
 use bat_dsp::time_expansion::{ExpanderState, TimeExpander};
 
-pub use cpu_test::{HostFigures, Row as CpuTestRow, RowResult as CpuTestResult};
+pub use cpu_test::{CpuTest, HostFigures, Row as CpuTestRow, RowResult as CpuTestResult};
 pub use fb::Rgb565Buffer;
 use layout::{SNAP_H, SNAP_W, WF_H, WF_W};
 pub use level::AutoVolume;
@@ -316,13 +316,19 @@ pub enum Setting {
     /// Whether the host runs from its cells when a USB supply is weak, instead of asking about
     /// the supply: see [`BatApp::set_power_option_available`].
     CellsOnWeakUsb,
+    /// Whether the host's inputs return from their low-gain path to the high-gain one sooner after
+    /// a loud sound: see [`BatApp::set_gain_switch_available`].
+    FasterReturn,
+    /// Whether the host's inputs stay on their high-gain path up to -1 dBFS, not -3: see
+    /// [`BatApp::set_gain_switch_available`].
+    LaterLowGain,
     /// Whether detections of this kind are marked: a tick under the
     /// waterfall, the last-call panel, and time expansion. On or off.
     Mark(CallKind),
 }
 
 impl Setting {
-    pub const ALL: [Setting; 17] = [
+    pub const ALL: [Setting; 19] = [
         Setting::LowestBatCall,
         Setting::ListenTo,
         Setting::AutoLevel,
@@ -334,6 +340,8 @@ impl Setting {
         Setting::MuteWhileRecording,
         Setting::Speaker,
         Setting::CellsOnWeakUsb,
+        Setting::FasterReturn,
+        Setting::LaterLowGain,
         Setting::PhoneCode,
         Setting::ClockFromRemote,
         Setting::Mark(CallKind::Bat),
@@ -346,7 +354,11 @@ impl Setting {
 
     pub fn page(self) -> SettingsPage {
         match self {
-            Setting::MixFile | Setting::PauseWithRec | Setting::CellsOnWeakUsb => SettingsPage::Record,
+            Setting::MixFile
+            | Setting::PauseWithRec
+            | Setting::CellsOnWeakUsb
+            | Setting::FasterReturn
+            | Setting::LaterLowGain => SettingsPage::Record,
             Setting::ListenTo | Setting::AutoLevel | Setting::MuteWhileRecording | Setting::Speaker => {
                 SettingsPage::Sound
             }
@@ -483,18 +495,30 @@ impl Meter {
 /// can sit in uncached memory.
 pub type Snapshot = [u8; SNAP_W * SNAP_H];
 
-/// Everything the app keeps outside its own state: [`CachedBuffers`] and the [`Snapshot`],
-/// together, for [`BatApp::new`]. A host that places them apart passes them separately to
-/// [`BatApp::init_in_place`].
+/// The centre sample time of each column in the detector history, for snapshots. Written once
+/// per spectrum column and read once per marked call, so on the X8 it sits in uncached memory,
+/// out of the patch region.
+pub type HistoryCentres = [u64; HISTORY];
+
+/// Everything the app keeps outside its own state: [`CachedBuffers`], the [`Snapshot`], the
+/// [`CpuTest`] and the [`HistoryCentres`], together, for [`BatApp::new`]. A host that places them apart passes them
+/// separately to [`BatApp::init_in_place`].
 pub struct Buffers {
     cached: CachedBuffers,
     snapshot: Snapshot,
+    cpu_test: CpuTest,
+    history_centre: HistoryCentres,
 }
 
 impl Buffers {
     /// All zero, with the chime test's decoders not built yet, for a `static`.
     pub const fn new() -> Self {
-        Self { cached: CachedBuffers::new(), snapshot: [0; SNAP_W * SNAP_H] }
+        Self {
+            cached: CachedBuffers::new(),
+            snapshot: [0; SNAP_W * SNAP_H],
+            cpu_test: CpuTest::new(),
+            history_centre: [0; HISTORY],
+        }
     }
 }
 
@@ -515,17 +539,14 @@ pub struct CachedBuffers {
     /// column.
     wf: [u8; WF_W * WF_H],
     /// The last `HISTORY` detector columns, every bin as a level, for
-    /// snapshots, and their centre sample times.
+    /// snapshots. Their centre sample times are in [`HistoryCentres`].
     history: [u8; HISTORY * BINS],
-    history_centre: [u64; HISTORY],
     /// The chime test's decoders, one per block of input, built when the screen opens.
     chime: [core::mem::MaybeUninit<chime::Decoder>; 2],
     /// PITCH's right ear, used only in stereo: its own frames and overlap-add. The left ear's
     /// shifter, which also finds the peaks for both, is in the app's own state, which on the
     /// X8 is in DTCM and has no room for this too.
     pitch_right: PitchChannel,
-    /// The CPU test's rows and results, for both passes. Touched once per redraw while it runs.
-    cpu_test: cpu_test::CpuTest,
 }
 
 impl CachedBuffers {
@@ -534,10 +555,8 @@ impl CachedBuffers {
         Self {
             wf: [0; WF_W * WF_H],
             history: [0; HISTORY * BINS],
-            history_centre: [0; HISTORY],
             chime: [const { core::mem::MaybeUninit::uninit() }; 2],
             pitch_right: PitchChannel::new(),
-            cpu_test: cpu_test::CpuTest::new(),
         }
     }
 }
@@ -594,6 +613,10 @@ pub struct BatApp<'a> {
 
     /// The waterfall and history (see [`CachedBuffers`]).
     bufs: &'a mut CachedBuffers,
+    /// The CPU test's rows and results, for both passes. Touched once per redraw while it runs,
+    /// so on the X8 it sits in uncached memory, out of the patch region.
+    cpu_test: &'a mut CpuTest,
+    history_centre: &'a mut HistoryCentres,
     snapshot: &'a mut Snapshot,
     /// The oldest column of the waterfall ring.
     wf_next: usize,
@@ -714,6 +737,11 @@ pub struct BatApp<'a> {
     power_option_available: bool,
     /// See [`cells_on_weak_usb`](Self::cells_on_weak_usb).
     cells_on_weak_usb: bool,
+    gain_switch_available: bool,
+    /// See [`faster_return`](Self::faster_return).
+    faster_return: bool,
+    /// See [`later_low_gain`](Self::later_low_gain).
+    later_low_gain: bool,
     draw_option_available: bool,
     /// See [`draw_on_input`](Self::draw_on_input).
     draw_on_input: bool,
@@ -765,8 +793,8 @@ impl<'a> BatApp<'a> {
         let mut app = core::mem::MaybeUninit::<Self>::uninit();
         // SAFETY: init_in_place writes every field.
         unsafe {
-            let Buffers { cached, snapshot } = buffers;
-            Self::init_in_place(app.as_mut_ptr(), sample_rate, te_storage, cached, snapshot);
+            let Buffers { cached, snapshot, cpu_test, history_centre } = buffers;
+            Self::init_in_place(app.as_mut_ptr(), sample_rate, te_storage, cached, snapshot, cpu_test, history_centre);
             app.assume_init()
         }
     }
@@ -784,6 +812,8 @@ impl<'a> BatApp<'a> {
         te_storage: &'a mut [f32],
         buffers: &'a mut CachedBuffers,
         snapshot: &'a mut Snapshot,
+        cpu_test: &'a mut CpuTest,
+        history_centre: &'a mut HistoryCentres,
     ) {
         use core::ptr::addr_of_mut as field;
         /// Fill an array field element by element, without a temporary.
@@ -833,11 +863,13 @@ impl<'a> BatApp<'a> {
             field!((*this).last_call_since).write(0);
             buffers.wf.fill(0);
             buffers.history.fill(0);
-            buffers.history_centre.fill(0);
+            history_centre.fill(0);
             snapshot.fill(0);
             buffers.pitch_right.reset();
-            buffers.cpu_test = cpu_test::CpuTest::new();
+            core::ptr::write(cpu_test, CpuTest::new());
             field!((*this).bufs).write(buffers);
+            field!((*this).cpu_test).write(cpu_test);
+            field!((*this).history_centre).write(history_centre);
             field!((*this).snapshot).write(snapshot);
             field!((*this).wf_next).write(0);
             field!((*this).wf_column).write(0);
@@ -908,6 +940,9 @@ impl<'a> BatApp<'a> {
             field!((*this).mute_while_recording).write(false);
             field!((*this).power_option_available).write(false);
             field!((*this).cells_on_weak_usb).write(true);
+            field!((*this).gain_switch_available).write(false);
+            field!((*this).faster_return).write(false);
+            field!((*this).later_low_gain).write(false);
             field!((*this).draw_option_available).write(false);
             field!((*this).draw_on_input).write(false);
             field!((*this).backlight_option_available).write(false);
@@ -1072,19 +1107,19 @@ impl<'a> BatApp<'a> {
     /// Show the CPU test's screen, which offers the test and shows the latest results.
     pub fn open_cpu_test(&mut self) {
         self.screen = Screen::CpuTest;
-        if self.bufs.cpu_test.count == 0 || !self.bufs.cpu_test.has_results() {
-            self.bufs.cpu_test.plan(self.modes, self.inputs[1].is_some());
+        if self.cpu_test.count == 0 || !self.cpu_test.has_results() {
+            self.cpu_test.plan(self.modes, self.inputs[1].is_some());
         }
     }
 
     /// Whether the CPU test is running.
     pub fn cpu_test_running(&self) -> bool {
-        self.bufs.cpu_test.running
+        self.cpu_test.running
     }
 
     /// The CPU test's rows: each one's settings, and its figures if it has run.
     pub fn cpu_test_rows(&self) -> &[cpu_test::Row] {
-        self.bufs.cpu_test.rows()
+        self.cpu_test.rows()
     }
 
     /// Whether a CPU test started now would record a take for its second pass: the recorder is
@@ -1097,7 +1132,7 @@ impl<'a> BatApp<'a> {
     pub fn start_cpu_test(&mut self) {
         let records = self.cpu_test_would_record();
         let saved = cpu_test::Saved { mode: self.mode, volume: self.level.volume(), source: self.source() };
-        let test = &mut self.bufs.cpu_test;
+        let test = &mut self.cpu_test;
         test.plan(self.modes, self.inputs[1].is_some());
         test.saved = Some(saved);
         test.running = true;
@@ -1110,8 +1145,8 @@ impl<'a> BatApp<'a> {
     }
 
     fn begin_cpu_test_row(&mut self) {
-        let Some(row) = self.bufs.cpu_test.current().copied() else {
-            let test = &mut self.bufs.cpu_test;
+        let Some(row) = self.cpu_test.current().copied() else {
+            let test = &mut self.cpu_test;
             if test.pass == cpu_test::FIRST_PASS && test.runs[cpu_test::RECORDING_PASS] {
                 // The first pass has run: record a take for the second.
                 test.phase = cpu_test::Phase::StartingTake;
@@ -1125,7 +1160,7 @@ impl<'a> BatApp<'a> {
         self.level.set_volume(row.volume);
         self.set_source(row.source());
         self.remote.set_forced(row.decoders);
-        self.bufs.cpu_test.begin_row(self.samples);
+        self.cpu_test.begin_row(self.samples);
     }
 
     /// Stop the CPU test before its end, and show what it has measured so far.
@@ -1136,7 +1171,7 @@ impl<'a> BatApp<'a> {
     /// End the CPU test: stop the take it started, put the settings back, make its log and show
     /// its results.
     fn end_cpu_test(&mut self, end: Option<cpu_test::End>) {
-        let test = &mut self.bufs.cpu_test;
+        let test = &mut self.cpu_test;
         test.running = false;
         test.end = end;
         test.phase = cpu_test::Phase::Rows;
@@ -1151,7 +1186,7 @@ impl<'a> BatApp<'a> {
             test.pass = cpu_test::FIRST_PASS;
         }
         self.remote.set_forced(false);
-        if let Some(saved) = self.bufs.cpu_test.saved.take() {
+        if let Some(saved) = self.cpu_test.saved.take() {
             self.set_mode(saved.mode);
             self.level.set_volume(saved.volume);
             self.set_source(saved.source);
@@ -1161,12 +1196,12 @@ impl<'a> BatApp<'a> {
 
     /// The host's figures, at each redraw while the CPU test runs.
     pub fn cpu_test_figures(&mut self, figures: HostFigures) {
-        if !self.bufs.cpu_test.running || self.bufs.cpu_test.phase != cpu_test::Phase::Rows {
+        if !self.cpu_test.running || self.cpu_test.phase != cpu_test::Phase::Rows {
             return;
         }
         let recorder = self.recorder().0;
         let state = (recorder, self.take_mix_file);
-        let finished = self.bufs.cpu_test.figures(
+        let finished = self.cpu_test.figures(
             figures,
             state,
             self.skipped_chunks,
@@ -1175,21 +1210,21 @@ impl<'a> BatApp<'a> {
             self.sample_rate as u64,
         );
         if finished {
-            self.bufs.cpu_test.at += 1;
+            self.cpu_test.at += 1;
             self.begin_cpu_test_row();
         }
     }
 
     /// Whether the host should pass its input through [`add_test_calls`](Self::add_test_calls).
     pub fn test_calls_on(&self) -> bool {
-        self.bufs.cpu_test.running && self.bufs.cpu_test.test_calls
+        self.cpu_test.running && self.cpu_test.test_calls
     }
 
     /// Add the CPU test's synthetic bat calls to the blocks about to be passed to
     /// [`process`](Self::process). They reach the headphones and the waterfall, and not a
     /// recorder outside the app.
     pub fn add_test_calls(&mut self, first: &mut [f32], second: &mut [f32]) {
-        self.bufs.cpu_test.add_calls(self.sample_rate, first, second);
+        self.cpu_test.add_calls(self.sample_rate, first, second);
     }
 
     /// The host can start and stop its recorder: offer the phone remote.
@@ -1259,7 +1294,7 @@ impl<'a> BatApp<'a> {
     /// What came of a command: shows on the main screen and beeps in the headphones.
     pub fn remote_result(&mut self, result: RemoteResult) {
         self.remote.report(result, self.samples);
-        let test = &mut self.bufs.cpu_test;
+        let test = &mut self.cpu_test;
         if test.running && test.phase == cpu_test::Phase::StartingTake {
             match result {
                 RemoteResult::Started | RemoteResult::AlreadyRecording => {
@@ -1278,7 +1313,7 @@ impl<'a> BatApp<'a> {
     /// length. The host writes it to the card, then calls
     /// [`cpu_test_log_saved`](Self::cpu_test_log_saved). A log too long for `out` is cut short.
     pub fn take_cpu_test_log(&mut self, out: &mut [u8]) -> Option<usize> {
-        if self.bufs.cpu_test.log != cpu_test::Log::Due {
+        if self.cpu_test.log != cpu_test::Log::Due {
             return None;
         }
         let info = cpu_test::LogInfo {
@@ -1287,15 +1322,15 @@ impl<'a> BatApp<'a> {
             two_inputs: self.inputs[1].is_some(),
         };
         let mut writer = SliceWriter { out, len: 0 };
-        let _ = self.bufs.cpu_test.write_log(&mut writer, &info);
-        self.bufs.cpu_test.log = cpu_test::Log::Waiting;
+        let _ = self.cpu_test.write_log(&mut writer, &info);
+        self.cpu_test.log = cpu_test::Log::Waiting;
         Some(writer.len)
     }
 
     /// The host has written the CPU test's log to the card.
     pub fn cpu_test_log_saved(&mut self) {
-        if self.bufs.cpu_test.log == cpu_test::Log::Waiting {
-            self.bufs.cpu_test.log = cpu_test::Log::Saved;
+        if self.cpu_test.log == cpu_test::Log::Waiting {
+            self.cpu_test.log = cpu_test::Log::Saved;
         }
     }
 
@@ -1378,6 +1413,8 @@ impl<'a> BatApp<'a> {
             Setting::MuteWhileRecording => self.mute_while_recording,
             Setting::Speaker => self.speaker_switch,
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb,
+            Setting::FasterReturn => self.faster_return,
+            Setting::LaterLowGain => self.later_low_gain,
             Setting::Mark(kind) => self.is_marked(kind),
             Setting::LowestBatCall | Setting::ListenTo | Setting::AutoLevel => return None,
         })
@@ -1398,6 +1435,8 @@ impl<'a> BatApp<'a> {
             Setting::MuteWhileRecording => self.mute_while_recording = on,
             Setting::Speaker => self.speaker_switch = on,
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb = on,
+            Setting::FasterReturn => self.faster_return = on,
+            Setting::LaterLowGain => self.later_low_gain = on,
             Setting::Mark(kind) => self.set_marked(kind, on),
             Setting::LowestBatCall | Setting::ListenTo | Setting::AutoLevel => {}
         }
@@ -1526,7 +1565,7 @@ impl<'a> BatApp<'a> {
     pub fn idle(&self) -> bool {
         self.mix_silence.is_some()
             && self.input_kind == InputKind::Live
-            && !self.bufs.cpu_test.running
+            && !self.cpu_test.running
             && matches!(self.te.state(), ExpanderState::Idle)
             && !self.remote.beeping()
             && self.remote.result_shown(self.samples).is_none()
@@ -1798,6 +1837,28 @@ impl<'a> BatApp<'a> {
         self.cells_on_weak_usb = on;
     }
 
+    /// The host can change when its inputs move between their high-gain and low-gain paths (the
+    /// X8 patch, in BAT DETECTOR): offer the two switches.
+    pub fn set_gain_switch_available(&mut self, available: bool) {
+        self.gain_switch_available = available;
+    }
+
+    pub fn gain_switch_available(&self) -> bool {
+        self.gain_switch_available
+    }
+
+    /// Whether the host's inputs return to their high-gain path sooner after a loud sound. Off by
+    /// default, as the host does it.
+    pub fn faster_return(&self) -> bool {
+        self.faster_return
+    }
+
+    /// Whether the host's inputs stay on their high-gain path up to -1 dBFS instead of -3 dBFS,
+    /// which leaves less room before a sudden loud sound clips. Off by default.
+    pub fn later_low_gain(&self) -> bool {
+        self.later_low_gain
+    }
+
     /// The host can stop redrawing the screen (the X8 patch): offer the switch on the Tests page,
     /// which is shown when the host has debug figures.
     pub fn set_draw_option_available(&mut self, available: bool) {
@@ -1813,7 +1874,7 @@ impl<'a> BatApp<'a> {
     /// time, against a screen that is redrawn all the time. Off by default. The CPU test measures
     /// the drawing, so the host draws as usual while it runs.
     pub fn draw_on_input(&self) -> bool {
-        self.draw_on_input && !self.bufs.cpu_test.running
+        self.draw_on_input && !self.cpu_test.running
     }
 
     /// The switch's own state, for the settings page.
@@ -1849,10 +1910,7 @@ impl<'a> BatApp<'a> {
 
     /// Whether Mute while recording is silencing the headphones now (or fading them out).
     pub fn muted_for_take(&self) -> bool {
-        self.mute_while_recording
-            && self.input_kind == InputKind::Live
-            && self.is_recording()
-            && !self.bufs.cpu_test.running
+        self.mute_while_recording && self.input_kind == InputKind::Live && self.is_recording() && !self.cpu_test.running
     }
 
     /// The host kept REC from pausing a take: the main screen says so for a few seconds.
@@ -1945,6 +2003,7 @@ impl<'a> BatApp<'a> {
             Setting::PauseWithRec => self.pause_option_available,
             Setting::MuteWhileRecording => self.input_kind == InputKind::Live,
             Setting::CellsOnWeakUsb => self.power_option_available,
+            Setting::FasterReturn | Setting::LaterLowGain => self.gain_switch_available,
             Setting::Speaker => self.host_speaker.is_some(),
             Setting::DrawOnInput => self.draw_option_available(),
             Setting::BacklightOff => self.backlight_option_available(),
@@ -2035,7 +2094,7 @@ impl<'a> BatApp<'a> {
             // HOME closes the settings screen; on the main screen it belongs to
             // the X8's launcher, except in BAT PLAYBACK, where it opens the list.
             Button::Home => {
-                if self.bufs.cpu_test.running {
+                if self.cpu_test.running {
                     self.stop_cpu_test();
                 }
                 if self.input_kind == InputKind::Playback && self.screen == Screen::Main {
@@ -2058,7 +2117,7 @@ impl<'a> BatApp<'a> {
                 Screen::Folders => self.choose_folder(self.player.folder_list.highlight),
                 Screen::FileInfo if self.details_play_shown() => self.play_details_file(),
                 Screen::FileInfo if self.info_from == Screen::Main => self.play_button(),
-                Screen::Main if !self.bufs.cpu_test.running => self.play_button(),
+                Screen::Main if !self.cpu_test.running => self.play_button(),
                 _ => {}
             },
             Button::Play => {}
@@ -2087,7 +2146,7 @@ impl<'a> BatApp<'a> {
             self.scroll_details_to(self.player.details_top as i32 + steps);
             return;
         }
-        if matches!(self.screen, Screen::ChimeTest | Screen::CpuTest) || self.bufs.cpu_test.running {
+        if matches!(self.screen, Screen::ChimeTest | Screen::CpuTest) || self.cpu_test.running {
             return;
         }
         let step = |i: usize, len: usize| (i as i32 + steps).clamp(0, len as i32 - 1) as usize;
@@ -2105,7 +2164,7 @@ impl<'a> BatApp<'a> {
     /// A tap on the touchscreen, in screen pixels.
     pub fn touch(&mut self, x: i32, y: i32) {
         // A tap anywhere stops the CPU test, so a tap cannot change a setting under it.
-        if self.bufs.cpu_test.running {
+        if self.cpu_test.running {
             self.stop_cpu_test();
             return;
         }
@@ -2126,13 +2185,13 @@ impl<'a> BatApp<'a> {
                 {
                     self.start_cpu_test();
                 } else if layout::CPU_TEST_CALLS.contains(p) {
-                    self.bufs.cpu_test.test_calls = !self.bufs.cpu_test.test_calls;
+                    self.cpu_test.test_calls = !self.cpu_test.test_calls;
                 } else if let Some(pass) = layout::CPU_TEST_PASS_TABS.iter().position(|tab| tab.contains(p))
-                    && self.bufs.cpu_test.both_passes()
+                    && self.cpu_test.both_passes()
                 {
-                    self.bufs.cpu_test.pass = pass;
+                    self.cpu_test.pass = pass;
                 } else if layout::CPU_TEST_VIEW.contains(p) && self.stages.running() {
-                    self.bufs.cpu_test.view = match self.bufs.cpu_test.view {
+                    self.cpu_test.view = match self.cpu_test.view {
                         cpu_test::View::Totals => cpu_test::View::Stages,
                         cpu_test::View::Stages => cpu_test::View::Totals,
                     };
@@ -2318,7 +2377,7 @@ impl<'a> BatApp<'a> {
             return true;
         }
         self.screen == Screen::Main
-            && !self.bufs.cpu_test.running
+            && !self.cpu_test.running
             && matches!(self.mode, Mode::Het | Mode::Comb)
             && layout::waterfall_freq_at(x, y).is_some()
     }
@@ -2628,7 +2687,7 @@ impl<'a> BatApp<'a> {
             self.chime.input_jumped(self.samples);
         } else {
             // The host paused, so the CPU test's row has a hole in it.
-            if self.bufs.cpu_test.running {
+            if self.cpu_test.running {
                 self.stop_cpu_test();
             }
             // If the number of chains changes next, its fade has to start from what is
@@ -2889,9 +2948,10 @@ impl<'a> BatApp<'a> {
             lost_frames,
             level: auto_level,
             remote,
+            history_centre,
             ..
         } = self;
-        let CachedBuffers { wf, history, history_centre, .. } = &mut **bufs;
+        let CachedBuffers { wf, history, .. } = &mut **bufs;
         let column_len = ((*sample_rate * WF_COLUMN_MS * 0.001) as u64).max(1);
         let bin_hz = *sample_rate / FFT_N as f32;
         let scale = 255.0 / *display_range_db;
@@ -3053,7 +3113,7 @@ impl<'a> BatApp<'a> {
     /// button, the waterfall in HET or COMB mode (where a tap tunes), or a
     /// control on the settings screen.
     pub fn is_tappable(&self, x: i32, y: i32) -> bool {
-        if self.bufs.cpu_test.running {
+        if self.cpu_test.running {
             return true;
         }
         let p = embedded_graphics::prelude::Point::new(x, y);
@@ -3064,8 +3124,7 @@ impl<'a> BatApp<'a> {
             Screen::CpuTest => {
                 return layout::CPU_TEST_BACK.contains(p)
                     || layout::CPU_TEST_START.contains(p)
-                    || (self.bufs.cpu_test.both_passes()
-                        && layout::CPU_TEST_PASS_TABS.iter().any(|tab| tab.contains(p)))
+                    || (self.cpu_test.both_passes() && layout::CPU_TEST_PASS_TABS.iter().any(|tab| tab.contains(p)))
                     || layout::CPU_TEST_CALLS.contains(p)
                     || (self.stages.running() && layout::CPU_TEST_VIEW.contains(p));
             }

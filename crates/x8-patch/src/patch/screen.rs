@@ -90,8 +90,28 @@ pub(super) extern "C" fn enter_work() {
         };
         // SAFETY: spare SDRAM no stock code uses (see `spare`); any bytes are a valid Snapshot.
         let snapshot = unsafe { &mut *(spare::SNAPSHOT as *mut bat_app::Snapshot) };
+        // SAFETY: spare SDRAM no stock code uses (see `spare`). Zeroed first, as BUFFERS is, which
+        // held it until B299; init_in_place then writes a new test over it.
+        let cpu_test = unsafe {
+            let at = spare::CPU_TEST as *mut bat_app::CpuTest;
+            ptr::write_bytes(at, 0, 1);
+            &mut *at
+        };
+        // SAFETY: spare SDRAM no stock code uses (see `spare`); any bytes are valid times, and
+        // init_in_place zeroes them.
+        let history_centre = unsafe { &mut *(spare::HISTORY_CENTRE as *mut bat_app::HistoryCentres) };
         // SAFETY: init_in_place writes every field; only task 1 uses APP.
-        unsafe { BatApp::init_in_place((*APP.0.get()).as_mut_ptr(), SAMPLE_RATE, te, buffers, snapshot) };
+        unsafe {
+            BatApp::init_in_place(
+                (*APP.0.get()).as_mut_ptr(),
+                SAMPLE_RATE,
+                te,
+                buffers,
+                snapshot,
+                cpu_test,
+                history_centre,
+            )
+        };
         // SAFETY: just built; no other context uses it yet.
         let app = unsafe { app() };
         // PITCH from B275: shared peaks for stereo and a 512-sample hop brought it within reach.

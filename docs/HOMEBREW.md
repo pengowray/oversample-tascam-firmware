@@ -2363,6 +2363,55 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 67 test file: two switches for the high-gain and low-gain paths (built 2026-12-05, not yet installed)
+
+`work/patch74/#PortaX8_0299.203` (B299, SHA-256 `aed8e2fb…0091eddb`). This file is B298 (Step 66) plus one change; the checks of
+Steps 50 to 66 still apply. All the checks in `tools/x8patch.py` pass, and two builds give the same file.
+**Not tested on the unit.**
+
+- **What it adds.** Two switches at the bottom of SETTINGS, Record tab, both off by default and kept over power-off:
+  `Faster return to high gain` (inputs 3 to 6 return from the low-gain path 4 times sooner at 192 kHz) and
+  `High gain up to -1 dBFS` (they move to the low-gain path at −1 dBFS instead of −3 dBFS, with less room before a
+  sudden loud sound clips). Both act only while BAT DETECTOR is open. How they work:
+  [Switching between the gain paths](#switching-between-the-gain-paths-2026-12-05).
+- **Hook.** One new stock hook site, a pointer word: the literal at 0x80DCF844 that the veneer to ITCM `FUN_000173c8`
+  jumps through now points at `merge_gain_hook`.
+- **GUANO.** With either switch on as a take starts, the take's track files of inputs 3 to 6 get
+  `X8Bat|Dual ADC Low Gain Above`, `X8Bat|Dual ADC High Gain Below` and `X8Bat|Dual ADC Release` ([GUANO.md](GUANO.md)).
+  A switch is reported only if the patch wrote its values into all of inputs 3 to 6.
+- **Saved settings.** Version 2 of the 16 bytes: the switches are bits 6 and 7 of byte 14. Bytes saved by B283 to B298
+  (version 1) still load, with both switches off. Going back to B298 or earlier loses the saved bat app settings once.
+- **Room.** The CPU test's state and the detector history's column times moved to uncached SDRAM to make room. The
+  CPU test should run and show the same figures as on B298, and a marked call's snapshot should look as before.
+
+**Memory.** Patch region free: 1,312 bytes (1,024 more than B298). DTCM free: 1,940 bytes (8 fewer). Header version 29.
+
+**What to check.**
+
+1. **Starts.** Does B299 install and start, and does BAT DETECTOR open and play as B298 did? Does the CPU test still
+   run to the end and write its log? Does a marked bat call still give a snapshot in the right place?
+2. **Both switches off.** Record a take as before. The take should be the same as on B298: switch-back times as in
+   `261202_0171_3-4.wav` and no `Dual ADC` fields in GUANO.
+3. **Faster return.** EXT MIC on input 3, LEVEL 20, 192 kHz, a quiet room or a bat detector's ultrasonic hiss.
+   Record about 30 s with `Faster return to high gain` off, then on. In each, tap the mic or clap close to it once,
+   then three times about 0.3 s apart, then once about 1 s apart. In a spectrogram (Oversample) the noise above
+   70 kHz rises after each tap: it should fall back about 4 times sooner with the switch on (about 0.1 to 0.3 s
+   instead of 0.4 to 1.3 s). Look for clipped peaks on the second and third taps of each group in both takes; any
+   that clip only with the switch on are the cost described above.
+4. **Low hum.** With the switch on, play a loud 20 to 50 Hz tone (a phone speaker held near the mic will do) at a
+   level that just reaches the low-gain path. The noise above 70 kHz should stay steady, not flicker on and off with
+   each cycle.
+5. **High gain up to -1 dBFS.** Same set-up. Play a steady tone that peaks between −3 and −1 dBFS on input 3: off,
+   the noise above 70 kHz rises; on, it should not. Then claps at about −5 dBFS that rise fast: compare the peaks of
+   the two takes for clipping.
+6. **Leaving BAT DETECTOR.** With both switches on, hold HOME and record a take in MANUAL from its own tile with the
+   same tapping: it should behave as stock (the slow return).
+8. **Right after power-on.** With `High gain up to -1 dBFS` on, power off and on, open BAT DETECTOR without touching
+   any LEVEL, and record a take: does GUANO have `Low Gain Above: -1 dBFS`? If not, the stock code had not set the
+   levels yet and the switch did nothing until the first LEVEL change.
+7. **GUANO.** With either switch on, a take's `_3-4.wav` file should list the three `X8Bat|Dual ADC` fields, with
+   `Release: 66.7 dB/s` when the faster return is on and `Low Gain Above: -1 dBFS` when the other switch is on.
+
 ## Step 66 test file: the phone remote's commands over Bluetooth (built 2026-12-03, not yet installed)
 
 `work/patch73/#PortaX8_0298.203` (B298, SHA-256 `3d795d2a…ea40546a`). This file is B297 (Step 65) plus one
@@ -5265,6 +5314,83 @@ back to AUTO only after 100 kind 3 events in a row with a level that is not abov
 (`x8_patch::power_source::LOW_READINGS`, about 7 s). The stock firmware counts the same 100 before each step of its own
 low battery count, against its lower threshold, so the patch acts 6 levels before the stock power-off would start counting. The patch writes nothing to the stock firmware's memory for this. The stock low battery power-off
 still does not run in that state: after the patch sets AUTO, the X8 takes its power from USB.
+
+## Switching between the gain paths (2026-12-05)
+
+Read in V2.03 with the Ghidra project; the release was checked against one recording (see
+[HARDWARE.md](HARDWARE.md#32-bit-float-and-the-two-gain-paths)). The two switches below are built in B299
+([Step 67](#step-67-test-file-two-switches-for-the-high-gain-and-low-gain-paths-built-2026-12-05-not-yet-installed))
+and **have not been tested on the unit**.
+
+**The problem.** A single thump puts an input on its low-gain path for 0.4 to 1.3 s at 192 kHz (longer at
+high LEVEL settings). While it is there, its noise is up to D dB higher (D = LEVEL/2), mostly above 40 kHz,
+which hides quiet bat calls.
+
+**How the stock code decides.** For each channel i, the merge state block at ITCM 0x29CAC + 0x48 × i holds an
+envelope of abs(B) at + 0x2C. It takes any louder sample at once and otherwise falls by
+`env = r × abs(B) + (1 − r) × env`, with r at + 0x1C and 1 − r at + 0x20. The input fades to B when the envelope
+rises through the level at + 0x30, and back to A when it falls through the level at + 0x34. Both levels are on B's
+own scale: 10^((−3 − D)/20) and 10^((−9 − D)/20), that is −3 dBFS and −9 dBFS of A.
+
+**Who writes these fields.** Only `FUN_000173c8(channel, gain)` (ITCM 0x173C8), found with `refsin` over the whole
+state block and the disassembly:
+
+- It writes the two levels for the one channel it is given, and r and 1 − r (and the attack, 1.0 and 0) for all six
+  channels, with r = 2 / (1 + 2 fs × 0.3 / ln 10) and fs from + 0x614. The 0.3 is the float literal at 0x17780.
+- For inputs 3 to 6 while the byte at + 0x630 is 0 (MANUAL among others), D comes from the gain. For inputs 1 and 2,
+  and for every input while + 0x630 is 1, D is the fixed gap at + 0x00 and the formula for the levels has another term
+  (not worked out). The switches below change inputs 3 to 6 only, and only while + 0x630 is 0.
+- Its only caller is the veneer at 0x80DCF840 (`ldr.w pc,[pc,#0]` with the literal 0x000173C9 at 0x80DCF844), and the
+  veneer's only caller is the input gain change `FUN_80dcfb90`: every input's branch goes to one `bl` at 0x80DCFCE4.
+  EXT IN's branch skips it. No other word in the image holds 0x000173C9.
+- A sample rate change (`FUN_00015c78`) does not call it, so r stays as it was worked out for the old rate until the
+  next gain change. That is stock behaviour.
+
+The envelope is updated once per input block (4 frames at 176.4 and 192 kHz, 2 at the lower rates), in the audio
+routines at 0x11380 and 0x12368, with r worked out for one update per sample. So the stock fall is 20 dB in 1.2 s at
+192 kHz and should be 20 dB in 0.6 s at 96 kHz and below (that rate not checked).
+
+**The hook.** The literal at 0x80DCF844 points at `merge_gain_hook` (a pointer word in `x8patch.py`, stock value
+0x000173C9). In a normal start the hook turns interrupts off, calls the stock function, keeps the two levels it wrote
+for that channel, and, when a switch applies or applied until now, writes the patch's values for inputs 3 to 6. In any
+other system mode it only calls the stock function. The stock function runs with interrupts off: a few microseconds of
+float maths and `powf`, which the audio interrupt's three DMA blocks (62.5 µs at 192 kHz) cover. The DSP task
+(`gain_switch::follow`, each pass, and from the tick when there is no DSP task) writes the values again when a
+switch, the open app or the sample rate changes, also with interrupts off, so neither writer can put back levels kept
+before the other's latest stock call. The hook runs from start-up, before ITCM holds the patch's libm, so it uses
+none: the release needs one division and the levels are the stock ones times a constant.
+
+**When they apply.** Only while BAT DETECTOR owns the open app (the same test as the MIX file switch). On leaving it,
+the DSP task writes the stock release for the rate and the levels the stock code last wrote.
+
+**Faster return to high gain.** r for a fall of 20 dB in 0.3 s of real time at every rate:
+r = 2 / (1 + 2 (fs / frames per block) × 0.3 / ln 10). That is 4 times the stock speed at 176.4 and 192 kHz and twice
+at the lower rates. The levels are unchanged. With 6 dB between them the envelope needs 90 ms to fall from one to the
+other, so a steady 20 Hz sound (peaks of abs(B) 25 ms apart, 1.7 dB of fall between them) still keeps the input on
+the low-gain path; the host tests simulate this at all six rates. A single peak at −3 dBFS now holds the input on B
+for about 0.09 s at 192 kHz instead of 0.36 s, and a peak at 0 dBFS for 0.14 s instead of 0.54 s.
+
+This switch does not move the levels, but it can still cost a clip that stock would not: a second loud sound that
+comes 0.1 to 1 s after the first now finds the input back on A and goes through the 10 ms fade again, as the first
+one did. Stock, it would have found the input still on B.
+
+**High gain up to −1 dBFS.** Both levels times 10^(2/20): the input fades to B at −1 dBFS of A and back below
+−7 dBFS, with the same 6 dB between them. The fade takes 10 ms, so a sound that rises by more than 1 dB within that
+time clips A while A still has most of the weight (stock: 3 dB). The patch leaves a channel's levels alone unless the
+stock ones are 0 < back < to B < 1, and refuses the raised level if it would reach A's full scale.
+
+**GUANO.** As a take from BAT DETECTOR starts, the patch keeps which switches are in effect in every input 3 to 6;
+the take's track files of those inputs get three `X8Bat|Dual ADC` fields when either is ([GUANO.md](GUANO.md)). A
+switch counts only if its values were written: the faster release needs the sample rate, and the raised levels need
+stock levels the patch expects, which the stock code writes on an input's first gain change. A switch changed during
+the take changes the merge at once, but the fields describe the start of the take.
+
+**Room.** The patch region had 288 bytes free at B298; this needs about 2.4 KB. B299 moves two things out of the
+app's buffers in the patch region to uncached SDRAM between the CPU test's logs and the time expander's storage: the
+CPU test's state (`bat_app::CpuTest`, 2,136 bytes, at 0x87EFF000), touched once per redraw while the test runs, and
+the detector history's column times (`bat_app::HistoryCentres`, 1,280 bytes, at 0x87EFFA00), written once per
+spectrum column and read once per marked call. That leaves 1,312 bytes free, so a plain `cargo build` links as
+well as `tools/build.sh`, whose shorter source paths save 192 bytes.
 
 ## Time zone in exFAT file entries (2026-11-28)
 

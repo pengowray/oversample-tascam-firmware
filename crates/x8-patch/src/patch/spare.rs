@@ -4,6 +4,20 @@ pub const DISPLAY: usize = 0x87eb_0000; // 320 x 480 RGB565, 0x4b000 bytes
 pub const CPU_LOG: usize = 0x87ef_b000;
 pub const CPU_LOG_BYTES: usize = 16 * 1024;
 const _: () = assert!(CPU_LOG >= DISPLAY + 0x4b000 && CPU_LOG + CPU_LOG_BYTES <= TE_STORAGE);
+/// The CPU test's rows and results (`bat_app::CpuTest`, 2,136 bytes at B299), in the 4 KB between
+/// the CPU test's logs and the time expander's storage. Touched once per redraw while the test
+/// runs, so uncached costs little. It was in the patch region, in the app's buffers, until B299,
+/// which needed that room for the gain path switches.
+pub const CPU_TEST: usize = 0x87ef_f000;
+const _: () =
+    assert!(CPU_TEST >= CPU_LOG + CPU_LOG_BYTES && CPU_TEST + size_of::<bat_app::CpuTest>() <= HISTORY_CENTRE);
+const _: () = assert!(CPU_TEST.is_multiple_of(align_of::<bat_app::CpuTest>()));
+/// The detector history's column times (`bat_app::HistoryCentres`, 1,280 bytes), after the CPU
+/// test's state. Written once per spectrum column and read once per marked call. Also in the
+/// patch region until B299.
+pub const HISTORY_CENTRE: usize = 0x87ef_fa00;
+const _: () = assert!(HISTORY_CENTRE + size_of::<bat_app::HistoryCentres>() <= TE_STORAGE);
+const _: () = assert!(HISTORY_CENTRE.is_multiple_of(align_of::<bat_app::HistoryCentres>()));
 pub const TE_STORAGE: usize = 0x87f0_0000; // f32 x TE_SAMPLES
 pub const TE_SAMPLES: usize = 96_000; // 0.5 s at 192 kHz
 /// SDRAM between two zeroed ranges, 0x865e1d88 to 0x865fffff, which no

@@ -223,6 +223,9 @@ pub const SOUND_MUTE: Rectangle = panel(PAGE_TOP + 134, 48);
 pub const SOUND_SPEAKER: Rectangle = panel(PAGE_TOP + 188, 48);
 /// Last on the page: it matters only with USB plugged in, and keeps 96 and 192 kHz available then.
 pub const RECORD_POWER: Rectangle = panel(PAGE_TOP + 176, 48);
+/// Under it, the two switches about the inputs' high-gain and low-gain paths (the X8 only).
+pub const RECORD_RETURN: Rectangle = panel(PAGE_TOP + 230, 48);
+pub const RECORD_LATER: Rectangle = panel(PAGE_TOP + 284, 48);
 /// Phone page: the phone remote with its status lines, the remote code's switch with the code,
 /// the clock switch, then the phone page's QR code with the address and the Phone time button
 /// beside it. The remote's switch is what people change most, so it is at the top; the QR code
@@ -311,6 +314,8 @@ pub fn switch_panel(setting: Setting) -> Option<Rectangle> {
         Setting::MixFile => RECORD_MIX_FILE,
         Setting::PauseWithRec => RECORD_PAUSE,
         Setting::CellsOnWeakUsb => RECORD_POWER,
+        Setting::FasterReturn => RECORD_RETURN,
+        Setting::LaterLowGain => RECORD_LATER,
         Setting::MuteWhileRecording => SOUND_MUTE,
         Setting::Speaker => SOUND_SPEAKER,
         Setting::PhoneCode => PHONE_CODE,

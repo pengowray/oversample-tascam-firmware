@@ -494,3 +494,21 @@ pub const BLUETOOTH_CONNECTED: usize = 0x80dc_f491;
 /// `FUN_80de1cd4(packet, length, retry)`: sends a packet to the phone over Bluetooth, if one is
 /// connected (Thumb address).
 pub const BLUETOOTH_SEND: usize = 0x80de_1cd5;
+/// `FUN_000173c8(channel, gain)` in ITCM: sets a channel's gain-path merge for a new input gain,
+/// including the two switching levels, and the envelope release of all six channels (Thumb
+/// address; reached through the literal at 0x80dcf844, which the patch points at its hook).
+pub const SET_MERGE_GAIN: usize = 0x0001_73c9;
+/// The dual-gain merge state of channel 0 (INPUT 1), then one block per channel (see
+/// docs/HOMEBREW.md, "Switching between the gain paths"). Word offsets: the release r at + 0x1c
+/// and 1 - r at + 0x20, the level that fades to the low-gain path at + 0x30, and the level that
+/// fades back at + 0x34, each an f32 on the low-gain path's own scale.
+pub const MERGE: usize = 0x0002_9cac;
+pub const MERGE_STEP: usize = 0x48;
+pub const MERGE_RELEASE: usize = 0x1c;
+pub const MERGE_TO_LOW: usize = 0x30;
+pub const MERGE_TO_HIGH: usize = 0x34;
+/// The sample rate in Hz (DSP state + 0x614).
+pub const DSP_RATE: *const u32 = 0x0002_a2c0 as *const u32;
+/// DSP state + 0x630: 0 while the levels of inputs 3 to 6 follow their gain setting (MANUAL among
+/// others), 1 when the stock code uses a fixed gap between the paths (`FUN_00017330`).
+pub const MERGE_FIXED_GAP: *const u8 = 0x0002_a2dc as *const u8;

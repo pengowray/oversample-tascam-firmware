@@ -5,6 +5,8 @@ use core::fmt;
 
 use guano::{ChunkWriter, DateTime, Header};
 
+use crate::gain_paths;
+
 /// What goes in the metadata besides the header's figures.
 #[derive(Clone, Copy, Debug)]
 pub struct Recorder<'a> {
@@ -31,7 +33,14 @@ pub struct Recorder<'a> {
     pub xri: Option<&'a [u8]>,
     /// Settings the XRI text leaves out, read from the X8's memory as the file closes.
     pub inputs: Option<Inputs>,
+    /// The gain path switches in effect for inputs 3 to 6 as the take started: [`FASTER_RETURN`]
+    /// and [`LATER_LOW_GAIN`] bits, 0 for the stock behaviour.
+    pub gain_switching: u8,
 }
+
+/// Bits of [`Recorder::gain_switching`].
+pub const FASTER_RETURN: u8 = 1;
+pub const LATER_LOW_GAIN: u8 = 2;
 
 /// Input settings that the X8 does not write in the XRI text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,6 +243,18 @@ pub fn write_chunk(header: &Header, recorder: &Recorder, out: &mut [u8]) -> Opti
             if any_on {
                 chunk.field("X8Bat|Phantom", phantom);
             }
+            // The two paths of inputs 3 to 6, when a switch changed them: a file of those inputs
+            // only, and not EXT IN, which shares 5 and 6 and has one path, nor USB.
+            let switching = recorder.gain_switching;
+            let one_path = |w: &[u8]| w == b"EXT IN" || w.starts_with(b"USB");
+            if switching != 0 && !mics && !source.as_bytes().windows(6).any(one_path) {
+                let later = switching & LATER_LOW_GAIN != 0;
+                let release = gain_paths::release_text(switching & FASTER_RETURN != 0, header.sample_rate);
+                chunk
+                    .field("X8Bat|Dual ADC Low Gain Above", if later { "-1 dBFS" } else { "-3 dBFS" })
+                    .field("X8Bat|Dual ADC High Gain Below", if later { "-7 dBFS" } else { "-9 dBFS" })
+                    .field("X8Bat|Dual ADC Release", release);
+            }
             let [left, right] = inputs.mic_trim;
             if mics && inputs.built_in_mics && (left, right) != (3, 3) {
                 chunk.field("X8Bat|Mic Trim", format_args!("L:{} dB,R:{} dB", Trim(left), Trim(right)));
@@ -265,6 +286,7 @@ mod tests {
         pauses: None,
         xri: None,
         inputs: None,
+        gain_switching: 0,
     };
 
     /// A header as the X8 writes one, 5548 bytes before the audio.
@@ -436,7 +458,7 @@ INPUT GAIN=3:HIGH,4:HIGH;LEVEL=3:55,4:55;AUTO_LEVEL=3:OFF,4:OFF;,";
         assert_eq!(xri_in_header(&bytes[..1000]), None);
     }
 
-    /// Every field at its longest fits the 1 KB the patch builds the chunk in.
+    /// Every field at its longest fits the 1 KB the patch builds the chunk in, with room to spare.
     #[test]
     fn the_longest_chunk_fits() {
         let xri = b"T=XRI 00a0;XRI VER=0002;MAKER=TASCAM;MODEL=X8;FW VER=2.03;SOURCE=5:EXT MIC,6:EXT MIC;\
@@ -449,11 +471,56 @@ INPUT GAIN=5:HIGH,6:HIGH;LEVEL=5:70,6:70;AUTO_LEVEL=5:OFF,6:OFF;,";
             pauses: Some((u32::MAX, u32::MAX)),
             xri: Some(xri),
             inputs: Some(Inputs { phantom: [1; 4], mic_trim: [0, 0], ..INPUTS }),
+            gain_switching: FASTER_RETURN | LATER_LOW_GAIN,
             ..RECORDER
         };
         let mut out = [0u8; 0x400];
         let n = write_chunk(&header(u32::MAX - 5548, 8, b"2026-11-06", b"19:08:08"), &recorder, &mut out).unwrap();
-        assert!(n < 600, "{n}");
+        assert!(n < 700, "{n}");
+    }
+
+    fn dual_adc(xri: &[u8], switching: u8, sample_rate: u32) -> String {
+        let recorder = Recorder { xri: Some(xri), inputs: Some(INPUTS), gain_switching: switching, ..RECORDER };
+        let header = Header { sample_rate, ..header(192_000 * 8, 8, b"2026-11-06", b"19:08:08") };
+        let t = text(&header, &recorder);
+        t.lines().filter(|l| l.starts_with("X8Bat|Dual ADC")).map(|l| std::format!("{l}\n")).collect()
+    }
+
+    /// The gain path switches are written only when one is on, with the levels and the release in
+    /// effect, and only in files of inputs 3 to 6.
+    #[test]
+    fn dual_adc_switching_is_written_when_not_stock() {
+        assert_eq!(dual_adc(XRI, 0, 192_000), "");
+        assert_eq!(
+            dual_adc(XRI, FASTER_RETURN, 192_000),
+            "X8Bat|Dual ADC Low Gain Above: -3 dBFS\n\
+             X8Bat|Dual ADC High Gain Below: -9 dBFS\n\
+             X8Bat|Dual ADC Release: 66.7 dB/s\n"
+        );
+        assert_eq!(
+            dual_adc(XRI, LATER_LOW_GAIN, 192_000),
+            "X8Bat|Dual ADC Low Gain Above: -1 dBFS\n\
+             X8Bat|Dual ADC High Gain Below: -7 dBFS\n\
+             X8Bat|Dual ADC Release: 16.7 dB/s\n"
+        );
+        // The stock release is twice as fast below 176.4 kHz; the faster one is the same at every rate.
+        assert!(dual_adc(XRI, LATER_LOW_GAIN, 96_000).ends_with("Release: 33.3 dB/s\n"));
+        assert!(dual_adc(XRI, FASTER_RETURN, 48_000).ends_with("Release: 66.7 dB/s\n"));
+        // Not for inputs 1 and 2, whatever is plugged in, nor EXT IN, USB or the MIX file.
+        let mics = b"T=XRI 0050;SOURCE=1:INT MIC,2:INT MIC;INPUT GAIN=1:LOW,2:LOW;LEVEL=1:36,2:36;,";
+        assert_eq!(dual_adc(mics, FASTER_RETURN, 192_000), "");
+        let plugged = b"T=XRI 0050;SOURCE=1:PLUG IN,2:EXT MIC;INPUT GAIN=1:LOW,2:LOW;LEVEL=1:36,2:36;,";
+        assert_eq!(dual_adc(plugged, FASTER_RETURN, 192_000), "");
+        let usb = b"T=XRI 0050;SOURCE=3:USB,4:USB;LEVEL=3:40,4:40;,";
+        assert_eq!(dual_adc(usb, LATER_LOW_GAIN, 192_000), "");
+        // A `_1-2.wav` whose tracks record inputs 3 and 4 through INPUT SELECT gets them.
+        let moved = Inputs { track_sources: [2, 2, 2, 2, 3, 3], ..INPUTS };
+        let xri = b"T=XRI 0050;SOURCE=1:EXT MIC,2:EXT MIC;INPUT GAIN=1:HIGH,2:HIGH;LEVEL=1:20,2:20;,";
+        let recorder = Recorder { xri: Some(xri), inputs: Some(moved), gain_switching: FASTER_RETURN, ..RECORDER };
+        assert!(text(&header(192_000 * 8, 8, b"2026-11-06", b"19:08:08"), &recorder).contains("Dual ADC Release"));
+        let ext_in = b"T=XRI 0050;SOURCE=5:EXT IN,6:EXT IN;LEVEL=5:40,6:40;,";
+        assert_eq!(dual_adc(ext_in, FASTER_RETURN, 192_000), "");
+        assert_eq!(dual_adc(XRI_MIX, FASTER_RETURN, 192_000), "");
     }
 
     #[test]
@@ -492,6 +559,7 @@ INPUT GAIN=5:HIGH,6:HIGH;LEVEL=5:70,6:70;AUTO_LEVEL=5:OFF,6:OFF;,";
             pauses: None,
             xri: None,
             inputs: None,
+            gain_switching: 0,
         };
         let t = text(&header(192_000 * 8, 8, b"2026-11-06", b"19:08:08"), &recorder);
         assert!(t.contains("Firmware Version: V2.03 with bat patch\n"));
@@ -530,6 +598,7 @@ INPUT GAIN=5:HIGH,6:HIGH;LEVEL=5:70,6:70;AUTO_LEVEL=5:OFF,6:OFF;,";
             pauses: None,
             xri: xri_in_header(&head[..n]),
             inputs: None,
+            gain_switching: 0,
         };
         let mut out = [0u8; 0x400];
         let added = write_chunk(&header, &recorder, &mut out).unwrap();

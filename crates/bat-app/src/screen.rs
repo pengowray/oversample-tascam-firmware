@@ -187,9 +187,9 @@ pub fn draw(app: &BatApp, fb: Fb) {
         InputKind::Live => "BAT DETECTOR",
         InputKind::Playback => player_screen::title(app),
     };
-    if app.bufs.cpu_test.running {
+    if app.cpu_test.running {
         // Rows over both passes, when the test records a second.
-        let (done, all) = app.bufs.cpu_test.progress();
+        let (done, all) = app.cpu_test.progress();
         let at = (done + 1).min(all);
         title_bar(app, fb, format_args!("{} row {at}/{all}", cpu_test_screen::TITLE), true);
     } else {
@@ -222,7 +222,7 @@ pub fn draw(app: &BatApp, fb: Fb) {
         corner_notice_lines(fb, lines);
     }
     snapshot(app, fb);
-    if app.bufs.cpu_test.running {
+    if app.cpu_test.running {
         cpu_test_screen::running_line(app, fb);
     } else {
         value_line(app, fb);

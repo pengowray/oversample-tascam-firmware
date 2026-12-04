@@ -83,6 +83,7 @@ unsafe fn add_guano(file: usize) -> Option<()> {
         pauses: super::pauses::for_take(),
         xri: take_guano::xri_in_header(header_bytes),
         inputs: Some(super::inputs::input_settings()),
+        gain_switching: super::gain_switch::for_take(),
     };
     // SAFETY: as above; CHUNK_AT + CHUNK_BYTES is within the buffer and after the header.
     let out = unsafe { slice::from_raw_parts_mut(stock::HEADER_BUFFER.add(CHUNK_AT), CHUNK_BYTES) };

@@ -114,6 +114,8 @@ channels from the owner's unit (Measured):
   the firmware's EQ filter for those capsules runs after the merge.
 
 Details: [Merge checked against recordings](HOMEBREW.md#firmware-map-v203-in-progress) in HOMEBREW.md.
+From B299, two switches on the bat app's Record page can change the switch levels and the return speed for
+inputs 3 to 6 while BAT DETECTOR is open (not tested on the unit): [Switching between the gain paths](HOMEBREW.md#switching-between-the-gain-paths-2026-12-05).
 
 ### Frequency response at 192 kHz
 
@@ -231,7 +233,9 @@ region ends at 0x818FD7B0.
 The uncached SDRAM after Qt's framebuffers is nearly all in use at B259: the display buffer
 (300 KB), TE storage (375 KB), task 1's patch stack and BAT PLAYBACK's tables and read ring. About
 69 KB is unused, in three pieces: 0x87EA6004 to 0x87EAFFFF (40 KB), 0x87EFB000 to 0x87EFFFFF
-(20 KB) and 0x87F5DC00 to 0x87F5FFFF (9 KB). The patch region's two biggest buffers, the
+(20 KB) and 0x87F5DC00 to 0x87F5FFFF (9 KB). From B299 the CPU test's state (about 2 KB, read
+once per redraw while the test runs) is at 0x87EFF000 and the detector history's column times (1.25 KB) at
+0x87EFFA00, to make room in the patch region. The patch region's two biggest buffers, the
 off-screen frame (300 KB) and the app's buffers (172 KB, the waterfall, detector history,
 snapshot, chime decoders and PITCH's right-ear shifter), need cached memory for speed, so they
 stay in the patch region. Two cached gaps in the stock layout were checked and are in use: stock

@@ -260,6 +260,7 @@ pub(super) fn sleep_ms(ms: u32) {
 extern "C" fn dsp_task(_: isize) {
     loop {
         super::pauses::track();
+        super::gain_switch::follow();
         if !BAT_ACTIVE.load(Acquire) {
             sleep_ms(20);
             continue;
@@ -329,6 +330,9 @@ extern "C" fn dsp_task(_: isize) {
 
 /// Without a DSP task: process in task 1 and redraw now and then.
 pub(super) extern "C" fn tick_work() {
+    if !task_running() {
+        super::gain_switch::follow();
+    }
     if !BAT_ACTIVE.load(Relaxed) {
         return;
     }

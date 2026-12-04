@@ -8,8 +8,16 @@ use crate::{AutoVolume, BatApp, Mode, Setting};
 
 /// Bytes of [`BatApp::saved_settings`].
 pub const SAVED_BYTES: usize = 16;
-/// Changes whenever the layout below does, so bytes from another build are ignored.
-const VERSION: u8 = 1;
+/// Changes whenever the layout below does, so bytes from another build are ignored. Version 1 is
+/// version 2 without the two gain path switches (bits 6 and 7 of byte 14), so it still loads.
+const VERSION: u8 = 2;
+const FASTER_RETURN: u8 = 0x40;
+const LATER_LOW_GAIN: u8 = 0x80;
+
+/// Bytes of this version or version 1 that pass their check.
+fn valid(saved: &[u8; SAVED_BYTES]) -> bool {
+    matches!(saved[0], 1 | VERSION) && saved[SAVED_BYTES - 1] == check(saved)
+}
 const HAS_CODE: u8 = 0x80;
 const CODE_REQUIRED: u8 = 0x40;
 
@@ -25,13 +33,13 @@ fn check(bytes: &[u8; SAVED_BYTES]) -> u8 {
 /// The Run from batteries on weak USB switch in saved bytes that pass their check, for a host
 /// that acts on it before the app is built.
 pub fn saved_cells_on_weak_usb(saved: &[u8; SAVED_BYTES]) -> Option<bool> {
-    (saved[0] == VERSION && saved[SAVED_BYTES - 1] == check(saved)).then_some(saved[1] & 0x20 != 0)
+    valid(saved).then_some(saved[1] & 0x20 != 0)
 }
 
 /// The remote code in saved bytes that pass their check, if the Remote code switch was saved on:
 /// for a host that asks for the code before the app is built.
 pub fn saved_phone_code(saved: &[u8; SAVED_BYTES]) -> Option<[u8; 6]> {
-    let valid = saved[0] == VERSION && saved[SAVED_BYTES - 1] == check(saved);
+    let valid = valid(saved);
     let wanted = saved[2] & (HAS_CODE | CODE_REQUIRED) == HAS_CODE | CODE_REQUIRED;
     if !(valid && wanted && saved[8..14].iter().all(u8::is_ascii_digit)) {
         return None;
@@ -61,7 +69,9 @@ impl BatApp<'_> {
             out[1] |= (on as u8) << bit;
         }
         out[2] = self.marked & 0x3f;
-        out[14] = self.level.volume() as u8;
+        out[14] = self.level.volume() as u8
+            | if self.faster_return { FASTER_RETURN } else { 0 }
+            | if self.later_low_gain { LATER_LOW_GAIN } else { 0 };
         if self.remote.code_required {
             out[2] |= CODE_REQUIRED;
         }
@@ -84,7 +94,7 @@ impl BatApp<'_> {
     /// of range are clamped by the setters.
     #[inline(never)]
     pub fn load_settings(&mut self, saved: &[u8; SAVED_BYTES]) -> bool {
-        if saved[0] != VERSION || saved[SAVED_BYTES - 1] != check(saved) {
+        if !valid(saved) {
             return false;
         }
         let on = |bit: u8| saved[1] >> bit & 1 != 0;
@@ -97,7 +107,9 @@ impl BatApp<'_> {
         self.clock_from_remote = on(6);
         self.remote.on = on(7);
         self.marked = saved[2] & 0x3f;
-        self.level.set_volume(AutoVolume::ALL[saved[14].min(2) as usize]);
+        self.level.set_volume(AutoVolume::ALL[(saved[14] & 3).min(2) as usize]);
+        self.faster_return = saved[14] & FASTER_RETURN != 0;
+        self.later_low_gain = saved[14] & LATER_LOW_GAIN != 0;
         if saved[2] & HAS_CODE != 0 && saved[8..14].iter().all(u8::is_ascii_digit) {
             let mut code = [0; 6];
             code.copy_from_slice(&saved[8..14]);

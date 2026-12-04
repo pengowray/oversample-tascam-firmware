@@ -76,3 +76,34 @@ fn the_saved_phone_code_is_given_only_while_the_switch_is_on() {
     damaged[9] ^= 1;
     assert_eq!(crate::saved_phone_code(&damaged), None);
 }
+
+/// The two gain path switches go in the top bits of byte 14, beside Auto volume, and bytes saved
+/// by a build before them (version 1) still load, with both switches off.
+#[test]
+fn the_gain_path_switches_are_kept_and_version_1_still_loads() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_gain_switch_available(true);
+    app.set_auto_volume(AutoVolume::BatsOnly);
+    app.change_setting(Setting::FasterReturn, 1);
+    app.change_setting(Setting::LaterLowGain, 1);
+    assert!(app.faster_return() && app.later_low_gain());
+    let saved = app.saved_settings();
+    let mut storage = vec![0.0f32; 1024];
+    let mut new = BatApp::new(FS, &mut storage, buffers());
+    assert!(!new.faster_return() && !new.later_low_gain());
+    assert!(new.load_settings(&saved));
+    assert!(new.faster_return() && new.later_low_gain());
+    assert_eq!(new.auto_volume(), AutoVolume::BatsOnly);
+
+    // Version 1's layout: the same bytes with nothing in byte 14's top bits.
+    let mut old = saved;
+    old[0] = 1;
+    old[14] &= 3;
+    old[15] = !old[..15].iter().fold(0u8, |sum, b| sum.wrapping_add(*b));
+    let mut storage = vec![0.0f32; 1024];
+    let mut new = BatApp::new(FS, &mut storage, buffers());
+    assert!(new.load_settings(&old));
+    assert!(!new.faster_return() && !new.later_low_gain());
+    assert_eq!(new.auto_volume(), AutoVolume::BatsOnly);
+}

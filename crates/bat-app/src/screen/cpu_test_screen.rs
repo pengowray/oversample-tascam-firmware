@@ -162,7 +162,7 @@ fn table(app: &BatApp, fb: Fb) {
         text(fb, &SMALL, format_args!("{BUILD_PREFIX}{build}"), LABEL_X, CPU_TEST_GROUPS, LEFT, TEXT);
     }
     text(fb, &SMALL, "% of CPU", GROUPS_X, CPU_TEST_GROUPS, LEFT, TEXT_MUTED);
-    let view = if app.stages_available() { app.bufs.cpu_test.view } else { View::Totals };
+    let view = if app.stages_available() { app.cpu_test.view } else { View::Totals };
     let columns: &[(&str, i32)] = match view {
         View::Totals => {
             text(fb, &SMALL, "frames", LOST_X - 18, CPU_TEST_GROUPS, LEFT, TEXT_MUTED);
@@ -258,7 +258,7 @@ pub(super) const NO_RECORDING_PASS: &str = "No recording pass: ";
 /// Under the table: the tabs for the two passes, after a run that had both, or why the
 /// recording pass did not run; then the log and whether it is on the card yet.
 fn passes_and_log(app: &BatApp, fb: Fb) {
-    let test = &app.bufs.cpu_test;
+    let test = &app.cpu_test;
     if test.running {
         return;
     }
@@ -324,18 +324,18 @@ pub(super) fn draw(app: &BatApp, fb: Fb) {
     rounded(fb, CPU_TEST_CALLS, 4, PANEL);
     text(fb, &SMALL, CALLS_LINES[0], x, y + 12, LEFT, TEXT);
     text(fb, &SMALL, CALLS_LINES[1], x, y + 25, LEFT, TEXT_MUTED);
-    switch_control(fb, CPU_TEST_CALLS_SWITCH, app.bufs.cpu_test.test_calls);
+    switch_control(fb, CPU_TEST_CALLS_SWITCH, app.cpu_test.test_calls);
 
     if app.stages_available() {
         rounded(fb, CPU_TEST_VIEW, 4, BUTTON);
-        let label = match app.bufs.cpu_test.view {
+        let label = match app.cpu_test.view {
             View::Totals => VIEW_STAGES,
             View::Stages => VIEW_TOTALS,
         };
         text(fb, &BODY_BOLD, label, CPU_TEST_VIEW.center().x, CPU_TEST_VIEW.top_left.y + 28, CENTER, TEXT);
     }
     rounded(fb, CPU_TEST_START, 4, ACCENT);
-    let has_results = app.bufs.cpu_test.has_results();
+    let has_results = app.cpu_test.has_results();
     text(
         fb,
         &BODY_BOLD,
@@ -352,7 +352,7 @@ pub(super) const STARTING_TAKE: &str = "Starting a take for the recording pass..
 
 /// Where the value line goes on the main screen, while the test runs.
 pub(super) fn running_line(app: &BatApp, fb: Fb) {
-    let test = &app.bufs.cpu_test;
+    let test = &app.cpu_test;
     if test.running && test.phase == Phase::StartingTake {
         text(fb, &SMALL, STARTING_TAKE, 8, VALUE_BASELINE - 12, LEFT, TEXT);
         text(fb, &SMALL, RUNNING_HELP, 8, VALUE_BASELINE, LEFT, TEXT_MUTED);
@@ -360,7 +360,7 @@ pub(super) fn running_line(app: &BatApp, fb: Fb) {
     }
     let Some(row) = test.current() else { return };
     let (mode, suffix) = row_name(row);
-    let left = app.bufs.cpu_test.seconds_left_in_row(app.samples, app.sample_rate as u64);
+    let left = app.cpu_test.seconds_left_in_row(app.samples, app.sample_rate as u64);
     let volume = match row.volume {
         AutoVolume::Off => "off",
         AutoVolume::On => "on",

@@ -1174,11 +1174,12 @@ fn init_in_place_over_garbage_matches_new() {
     // SAFETY: filling the slot's bytes before building into it.
     unsafe { core::ptr::write_bytes(slot.as_mut_ptr().cast::<u8>(), 0xa5, core::mem::size_of::<BatApp>()) };
     // SAFETY: init_in_place writes every field.
-    let Buffers { cached, snapshot } = buffers();
-    // The snapshot left as filler, as the X8's uncached memory is.
+    let Buffers { cached, snapshot, cpu_test, history_centre } = buffers();
+    // The snapshot and the history's times left as filler, as the X8's uncached memory is.
     snapshot.fill(0xa5);
+    history_centre.fill(0xa5a5_a5a5_a5a5_a5a5);
     let placed = unsafe {
-        BatApp::init_in_place(slot.as_mut_ptr(), FS, &mut s2, cached, snapshot);
+        BatApp::init_in_place(slot.as_mut_ptr(), FS, &mut s2, cached, snapshot, cpu_test, history_centre);
         slot.assume_init_mut()
     };
     let out_placed = run(placed, &x, 4096);
@@ -1842,4 +1843,28 @@ fn waterfall_columns_are_counted_and_the_newest_has_the_tone() {
     let loudest = (0..column.len()).max_by_key(|&i| if column[i] == 255 { 0 } else { column[i] }).unwrap();
     assert!(loudest.abs_diff(row) <= 2, "loudest row {loudest}, expected about {row}");
     assert!(column[loudest] > 100);
+}
+
+/// The two gain path switches: shown on the Record page only on a host that offers them, off by
+/// default, each flipped by a tap on its own panel.
+#[test]
+fn gain_path_switches() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_pause_option_available(true);
+    app.set_power_option_available(true);
+    app.open_settings_page(SettingsPage::Record);
+    let faster = layout::control_row(Setting::FasterReturn).center();
+    let later = layout::control_row(Setting::LaterLowGain).center();
+    assert!(!app.is_tappable(faster.x, faster.y));
+    app.set_gain_switch_available(true);
+    assert!(app.is_tappable(faster.x, faster.y) && app.is_tappable(later.x, later.y));
+    assert!(!app.faster_return() && !app.later_low_gain());
+    app.touch(faster.x, faster.y);
+    assert!(app.faster_return() && !app.later_low_gain());
+    app.touch(later.x, later.y);
+    assert!(app.later_low_gain());
+    // Both panels end above the note over Done.
+    assert!(layout::RECORD_LATER.bottom_right().unwrap().y < layout::SETTINGS_NOTE - 12);
+    assert!(layout::RECORD_RETURN.top_left.y > layout::RECORD_POWER.bottom_right().unwrap().y);
 }

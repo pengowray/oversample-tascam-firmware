@@ -166,7 +166,7 @@ The memory ranges and their sizes are in [HARDWARE.md](HARDWARE.md#memory-free-f
 ### The patch header
 
 The patch starts with a header, `X8_PATCH_HEADER` in `crates/x8-patch/src/patch.rs`: the magic
-`BATX`, a header version (28 at B298), the addresses of 44 entry points, the address of the logo screen's lower image
+`BATX`, a header version (29 at B299), the addresses of 45 entry points, the address of the logo screen's lower image
 handle and the y positions of that screen's two images, and a build number.
 `tools/x8patch.py` reads the entry points from the header, so the stock firmware's hook sites
 always point at the right functions after a rebuild. The build field is 0 in the ELF file;
@@ -186,7 +186,7 @@ value it expects, and it refuses the build if any site differs.
 | Function entry | The first 4 bytes of a stock function become a `b.w` to a patch function that does the whole job. | The bridge's USER SETTINGS slot getter (0x80D6A238). The patch's `slot_hook` reports slots 2 and 3 as holding a MANUAL preset. |
 | Fact | A stock word the patch's constants depend on is checked and left alone. | The layout word for 8-bit alpha images, which the bat tiles' icons use. |
 
-At B298 there are 46 hook sites: 2 pointer words, 3 tail calls, 38 calls and 3 function entries,
+At B299 there are 47 hook sites: 3 pointer words, 3 tail calls, 38 calls and 3 function entries,
 plus 1 fact that is only checked. The logo screen (from B259) also changes a handle literal and 3
 `movs` immediates, and the USB audio (from B263) 3 more `movs` immediates in `FUN_80df4a24`, the
 packet sizes of the 2-channel alternate settings.
@@ -225,6 +225,7 @@ The patch also changes these at run time, from inside its hooks:
 | USB task (stock), from B289 | The patch's wrapper `device_callback`, on every USB device event. It builds a channel name or the input report when the host asks for one, and calls the stock callback at 0x80DC6F01 for everything else. |
 | Task 1 (stock), from B266 | The key hooks also answer a weak USB supply by setting POWER SOURCE SELECT to BATTERY while the bat app's `Run from batteries on weak USB` switch is on, and power-off saves AUTO in its place (`patch/power.rs`). |
 | DSP task (patch, priority 16) | Processes the input ring through the bat app, draws the screen about 10 times a second (5 while recording, 2 while MANUAL's mix is muted or the stock BACKLIGHT timer has the light dimmed; with the Tests page's `Freeze the screen` on, only after a touch, button press or wheel turn, or when the recorder starts, pauses or stops), and runs the clock, the phone remote and the BAT PLAYBACK player. Each pass stops after 30 ms and the task then sleeps 2 ms, so a mode that cannot keep up loses input instead of freezing the unit. 32 KB stack in DTCM. |
+| Any task changing an input's gain (stock), from B299 | `merge_gain_hook`: the stock function and the patch's gain path values, with interrupts off for a few microseconds. The DSP task (`gain_switch::follow`, or the tick while there is no DSP task) writes the values again, also with interrupts off, when a switch, the open app or the sample rate changes. |
 | Card reader task (patch, priority 12) | BAT PLAYBACK's card access: lists folders and WAV files and streams the chosen file into a read ring. Created with the DSP task; it touches the card only while BAT PLAYBACK is open and sleeps otherwise. 10 KB stack in DTCM. |
 
 The patch creates its tasks with `cre_tsk`, trying ids that the stock firmware leaves unused at
@@ -311,6 +312,13 @@ Drawing uses `embedded-graphics` and `u8g2-fonts`.
   posts a press it answers that HOLD is off, so the phone remote starts and stops takes with HOLD on.
   A button pressed by hand in that second also gets past HOLD. The getter's other callers, and task
   1's other HOLD check (on a power event), are left alone.
+- `merge_gain_hook` (from B299, in `gain_switch.rs`) takes the place of `FUN_000173c8` in ITCM, which
+  sets the switching levels and the return speed between the two gain paths on every input gain
+  change. The hook is a pointer word: the literal at 0x80DCF844 that the veneer at 0x80DCF840 jumps
+  through. It calls the stock function with interrupts off and then, while BAT DETECTOR is open
+  and one of the Record page's gain path switches is on, writes the patch's values for inputs 3
+  to 6. Not tested on the unit. See
+  [Switching between the gain paths](HOMEBREW.md#switching-between-the-gain-paths-2026-12-05).
 
 ### The bat tiles: BAT DETECTOR and BAT PLAYBACK
 

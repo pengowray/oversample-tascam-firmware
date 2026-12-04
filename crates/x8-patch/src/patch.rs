@@ -20,6 +20,8 @@ mod clock;
 mod cpu_log;
 /// exFAT file entry times: to the second, with the clock's UTC offset when a phone set it.
 mod file_times;
+/// The Record page's switches for the high-gain and low-gain paths of inputs 3 to 6.
+mod gain_switch;
 /// Adds GUANO metadata to the WAV files of takes from a bat tile as the stock recorder closes them.
 mod guano_file;
 /// Which inputs the app hears, from the track settings.
@@ -78,6 +80,7 @@ use bluetooth::{bluetooth_connect_hook, bluetooth_gate_hook, bluetooth_hook};
 use buttons::hold_hook;
 use clock::set_clock_hook;
 use file_times::{new_entry_hook, stamp_hook};
+use gain_switch::merge_gain_hook;
 use guano_file::guano_hook;
 use keys::{key_hook, rec_key_hook, touch_hook};
 use launcher::{
@@ -161,6 +164,8 @@ pub struct Header {
     bluetooth_gate_hook: Handler,
     /// Replaces the Bluetooth task's call that reports a new connection.
     bluetooth_connect_hook: Handler,
+    /// Replaces the stock function the input gain change calls to set a channel's gain-path merge.
+    merge_gain_hook: Handler,
     /// The handle that the logo screen's lower image item gets, and the y positions of its upper and
     /// lower items. tools/x8patch.py reads the lower item's height from the image.
     logo_lower: &'static &'static qt::QtImage,
@@ -175,7 +180,7 @@ pub struct Header {
 #[unsafe(link_section = ".header")]
 pub static X8_PATCH_HEADER: Header = Header {
     magic: *b"BATX",
-    version: 28,
+    version: 29,
     key_hook,
     rec_key_hook,
     touch_hook,
@@ -210,6 +215,7 @@ pub static X8_PATCH_HEADER: Header = Header {
     bluetooth_hook,
     bluetooth_gate_hook,
     bluetooth_connect_hook,
+    merge_gain_hook,
     logo_lower: &logo::LOWER_HANDLE,
     logo_upper_y: logo_pixels::UPPER_Y,
     logo_lower_y: logo_pixels::LOWER_Y,

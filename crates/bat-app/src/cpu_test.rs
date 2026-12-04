@@ -160,7 +160,7 @@ pub(crate) enum View {
     Stages,
 }
 
-pub(crate) struct CpuTest {
+pub struct CpuTest {
     /// The rows of each pass, with that pass's results.
     pub(crate) passes: [[Row; MAX_ROWS]; PASSES],
     pub(crate) count: usize,
@@ -196,7 +196,8 @@ pub(crate) struct CpuTest {
 }
 
 impl CpuTest {
-    pub(crate) const fn new() -> Self {
+    /// Before a run, with no results.
+    pub const fn new() -> Self {
         Self {
             passes: [[EMPTY_ROW; MAX_ROWS]; PASSES],
             count: 0,

@@ -1,0 +1,153 @@
+//! The Record page's two switches about the high-gain and low-gain paths of inputs 3 to 6: a
+//! faster return to high gain after a loud sound, and a later switch to low gain. Both act only
+//! while BAT DETECTOR owns the open app; otherwise the stock values stand. See
+//! `x8_patch::gain_paths` for the numbers and docs/HOMEBREW.md, "Switching between the gain paths".
+//!
+//! The stock code writes the values in one function, `FUN_000173c8`, on every input gain change.
+//! `merge_gain_hook` runs it, keeps the switching levels it wrote, and writes the patch's values
+//! over them. The DSP task (`follow`) writes them when a switch or the open app changes. Both write
+//! with interrupts off, so neither can write levels kept before the other's latest stock call, and
+//! the audio interrupt never sees half a change. The hook runs from start-up, before ITCM holds
+//! the patch's libm, so it uses no libm: the levels are the stock ones times a constant.
+
+use core::ptr;
+use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
+
+use x8_patch::gain_paths::{fast_release, later_levels, stock_levels_valid, stock_release};
+
+use super::state::{PLAYBACK, SCREEN_APP};
+use super::switches::{self, FASTER_RETURN, LATER_LOW_GAIN};
+use super::{Handler, app_byte, rate_class, read_byte, stock, system_mode, without_interrupts};
+
+/// Bits of [`wanted`] and of the take's settings: the faster return, the later switch.
+pub(super) const FAST: u8 = 1;
+pub(super) const LATER: u8 = 2;
+
+/// Channels 2 to 5 are INPUT 3 to 6.
+const FIRST: usize = 2;
+const CHANNELS: usize = 6;
+
+/// The switching levels the stock code last wrote for each channel, as f32 bits (0 before it ran).
+static STOCK_LEVELS: [[AtomicU32; 2]; CHANNELS] = [const { [const { AtomicU32::new(0) }; 2] }; CHANNELS];
+/// The stock code has run once, so its release is in place for every channel.
+static READY: AtomicBool = AtomicBool::new(false);
+/// The switches the values written now are for (with a fixed gap between the paths, the stock
+/// values were written for them), and the sample rate the faster release was worked out for.
+static APPLIED: AtomicU8 = AtomicU8::new(0);
+static APPLIED_RATE: AtomicU32 = AtomicU32::new(0);
+/// Of [`APPLIED`], what was really written into every input 3 to 6: the faster release needs a
+/// sample rate, and the later levels need stock levels that the patch understands.
+static WRITTEN: AtomicU8 = AtomicU8::new(0);
+/// What was written when the last take from BAT DETECTOR started, for its GUANO metadata.
+static TAKE: AtomicU8 = AtomicU8::new(0);
+
+/// The switches that apply now: only while BAT DETECTOR owns the open app.
+fn wanted() -> u8 {
+    if system_mode() > 1 || PLAYBACK.load(Relaxed) || SCREEN_APP.load(Relaxed) != app_byte() as u32 {
+        return 0;
+    }
+    u8::from(switches::on(FASTER_RETURN)) * FAST | u8::from(switches::on(LATER_LOW_GAIN)) * LATER
+}
+
+fn field(channel: usize, offset: usize) -> *mut f32 {
+    (stock::MERGE + channel * stock::MERGE_STEP + offset) as *mut f32
+}
+
+/// Write the values for `want` into inputs 3 to 6, with interrupts off. With `want` 0, the stock
+/// ones: the release the stock formula gives at this rate, and the levels the stock code wrote.
+#[inline(never)]
+fn apply(want: u8) {
+    // SAFETY: the stock DSP state's rate and flag bytes.
+    let (rate, fixed_gap) = unsafe { (ptr::read_volatile(stock::DSP_RATE), read_byte(stock::MERGE_FIXED_GAP)) };
+    let linked = want != 0 && fixed_gap == 0;
+    let fast = linked && want & FAST != 0;
+    let release = if fast { fast_release(rate, rate_class()) } else { stock_release(rate) };
+    let written = if fast && rate != 0 { FAST } else { 0 };
+    let mut later = linked && want & LATER != 0;
+    for channel in FIRST..CHANNELS {
+        later &= write_channel(channel, (rate != 0).then_some(release), linked && want & LATER != 0);
+    }
+    WRITTEN.store(written | if later { LATER } else { 0 }, Relaxed);
+    APPLIED.store(want, Relaxed);
+    APPLIED_RATE.store(rate, Relaxed);
+}
+
+/// One channel's part of [`apply`]. Its own function, so the loop is not unrolled: the patch
+/// region has little room. Whether it wrote the later levels.
+#[inline(never)]
+fn write_channel(channel: usize, release: Option<f32>, later: bool) -> bool {
+    // SAFETY: words of the stock merge state, which the audio interrupt reads.
+    unsafe {
+        if let Some(release) = release {
+            ptr::write_volatile(field(channel, stock::MERGE_RELEASE), release);
+            ptr::write_volatile(field(channel, stock::MERGE_RELEASE + 4), 1.0 - release);
+        }
+        let levels = &STOCK_LEVELS[channel];
+        let (to_low, to_high) = (f32::from_bits(levels[0].load(Relaxed)), f32::from_bits(levels[1].load(Relaxed)));
+        if !stock_levels_valid(to_low, to_high) {
+            return false;
+        }
+        let raised = if later { later_levels(to_low, to_high) } else { None };
+        let (to_low, to_high) = raised.unwrap_or((to_low, to_high));
+        ptr::write_volatile(field(channel, stock::MERGE_TO_LOW), to_low);
+        ptr::write_volatile(field(channel, stock::MERGE_TO_HIGH), to_high);
+        raised.is_some()
+    }
+}
+
+/// Replaces the stock function the literal at 0x80dcf844 points at, `FUN_000173c8(channel, gain)`,
+/// which the input gain change `FUN_80dcfb90` calls for each input.
+pub(super) unsafe extern "C" fn merge_gain_hook(channel: usize, gain: usize, c: usize, d: usize) -> usize {
+    // SAFETY: the stock function this literal pointed at, with its arguments.
+    let set: Handler = unsafe { core::mem::transmute(stock::SET_MERGE_GAIN) };
+    if system_mode() > 1 {
+        return unsafe { set(channel, gain, c, d) };
+    }
+    let mut out = 0;
+    // About 2,000 cycles of stock code with interrupts off: the audio interrupt waits up to a few
+    // microseconds, well inside the three blocks its DMA has.
+    without_interrupts(|| {
+        out = unsafe { set(channel, gain, c, d) };
+        if let Some(levels) = STOCK_LEVELS.get(channel) {
+            // SAFETY: as in `apply`.
+            unsafe {
+                levels[0].store(ptr::read_volatile(field(channel, stock::MERGE_TO_LOW)).to_bits(), Relaxed);
+                levels[1].store(ptr::read_volatile(field(channel, stock::MERGE_TO_HIGH)).to_bits(), Relaxed);
+            }
+        }
+        READY.store(true, Relaxed);
+        let want = wanted();
+        if want != 0 || APPLIED.load(Relaxed) != 0 {
+            apply(want);
+        }
+    });
+    out
+}
+
+/// The DSP task, on every pass: write the values again when a switch, the open app or the rate
+/// has changed.
+#[inline(never)]
+pub(super) fn follow() {
+    if !READY.load(Relaxed) {
+        return;
+    }
+    let want = wanted();
+    let applied = APPLIED.load(Relaxed);
+    // SAFETY: the stock DSP state's rate word.
+    let rate = unsafe { ptr::read_volatile(stock::DSP_RATE) };
+    if want == applied && (want == 0 || rate == APPLIED_RATE.load(Relaxed)) {
+        return;
+    }
+    without_interrupts(|| apply(wanted()));
+}
+
+/// As a take's files open: keep what is in effect for its GUANO metadata.
+pub(super) fn take_started(bat_take: bool) {
+    let linked = read_byte(stock::MERGE_FIXED_GAP) == 0;
+    TAKE.store(if bat_take && linked { WRITTEN.load(Relaxed) } else { 0 }, Relaxed);
+}
+
+/// What was in effect in every input 3 to 6 as the last bat take started: [`FAST`] and [`LATER`] bits.
+pub(super) fn for_take() -> u8 {
+    TAKE.load(Relaxed)
+}
