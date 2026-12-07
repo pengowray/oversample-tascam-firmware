@@ -226,7 +226,7 @@ is copied to the other track of the pair unless the row says otherwise.
 | 0x0FF8 | MUSIC app preset | 0 to 9 | + 0x1E4 | any | matched | `launcher.md` (medium); `FUN_80df86fc` entry 4 |
 | 0x0FF9 | FIELD app preset | 0 to 7; `launcher.md` has 0 none, 1 CITY, 2 NATURE, 3 VEHICLE, 4 BIRD | + 0x1E5 | any | matched | `launcher.md` (medium); entry 5 |
 | 0x0F00 | Guess: MANUAL's recording guide | 0 off, 1 on | + 0x196 | any | guess | `recording.md`: REC from stop enters transports 9 to 11 when + 0x196 is 1; default 1; the screen item was not found |
-| 0x0FFD | USB MIX MINUS (PODCAST), very likely | 0 to 8, bits; 4 sets it in PODCAST | + 0x216 | any | matched | TASCAM's app calls it `SWEB_MEETING`. HOMEBREW: bit 0 VOICE, bit 1 MUSIC, bit 2 PODCAST. With it on, REVERB SOURCE moved off MIX on an X8 (2026-12-07), as the V1.30 addendum says USB MIX MINUS does |
+| 0x0FFD | USB MIX MINUS (PODCAST), very likely | 0 to 8, bits; 4 sets it in PODCAST | + 0x216 | any | matched | TASCAM's app calls it `SWEB_MEETING`. HOMEBREW: bit 0 VOICE, bit 1 MUSIC, bit 2 PODCAST. With it on, REVERB SOURCE moved off MIX on an X8 (2026-12-07), as the V1.30 addendum says USB MIX MINUS does. Saved at 0x0A of the take's `.bin` |
 
 ## METRONOME
 
