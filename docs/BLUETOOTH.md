@@ -10,8 +10,8 @@ whose code was read but not run.
 **Tried, 7 December 2026**, with an AK-BT1 and B298 on the X8, from the phone page in Chrome on
 Linux (and Chrome on Android): connecting, the lock, the status, settings both ways, opening apps,
 REC and HOME, the file list, making a file the current one, and the X8's pop-up texts. With B302, the
-same day: PLAY, deleting a file, the clock, and five listening modes. Not tried: TASCAM's own app, and
-the messages from 0x4247 on, which are new in B303. The evidence for each statement,
+same day: PLAY, deleting a file, the clock, and five listening modes. With B304, the same day: the bat
+settings, the CPU test and its log, and memory reads. Not tried: TASCAM's own app. The evidence for each statement,
 with function addresses, is in the working notes in [bluetooth/](bluetooth/):
 [link.md](bluetooth/link.md), [messages.md](bluetooth/messages.md),
 [settings.md](bluetooth/settings.md) and, for what the app does, [app.md](bluetooth/app.md).
@@ -336,6 +336,15 @@ Any connected phone can read the CPU test's log (16 KB from 0x87EFB000). The res
 can be read only with `Remote code` on and the link unlocked with the code, because that memory includes
 the code. `x8_patch::link_read` has the ranges and their tests. Nothing can be written.
 
+Measured on 2026-12-07 (B304, recorder stopped, reads of 200 bytes): 1,800 bytes a second with one read at
+a time, and 2,000 to 2,100 with 2, 4 or 8 waiting for an answer.
+
+**A picture of the screen.** The bat screens' display buffer is 320 × 480 pixels of RGB565 at 0x87EB0000,
+307,200 bytes. The whole buffer was read with no read lost in 149 s, with `Freeze the screen` on so that
+the picture did not change during the reads. It showed the CPU TEST screen correctly. That picture had 9
+colours and 18,640 runs of equal pixels.
+The stock screens' two buffers are at 0x87E00000 and 0x87E4B000 (not tried).
+
 ### PLAY from the phone (button 0x09)
 
 On the X8, PLAY in BAT DETECTOR switches between the bat screen and MANUAL's. B298 to B300 do the
@@ -452,5 +461,5 @@ sent again with an empty text when it closes. The words are only on the X8's scr
    bat screen has been opened.
 7. The page's BROWSE: does Delete remove the right file in a folder with many files? On 2026-12-07
    it removed the second of two takes, then the one that was left, on an X8 with B302.
-8. B303: does each setting on the page change on the X8, and does the page follow a change made on
-   the X8? Does the CPU test start from the page, and is its log the same as in `CPU_TEST.TXT`?
+8. Does the page follow a setting changed on the X8, and is the CPU test's log the same as in
+   `CPU_TEST.TXT`? The settings and the test from the page worked with B304 on 2026-12-07.

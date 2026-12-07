@@ -2363,7 +2363,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 72 test file: whole CPU test logs, and Older COMB (built 2026-12-07, not installed)
+## Step 72 test file: whole CPU test logs, and Older COMB (installed 2026-12-07)
 
 `work/patch79/#PortaX8_0304.203` (B304, SHA-256 `46cfdbbb…2986d945`). This file is B303 (Step 71) plus the changes below, and
 replaces it. All the checks in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder.
@@ -2379,12 +2379,41 @@ replaces it. All the checks in `tools/x8patch.py` pass, and two builds give the 
 
 **What to check.** Everything in Step 71's list.
 
+**On the unit (2026-12-07, over Bluetooth from the phone page in Chrome on Linux).**
+
+- **Settings.** 21 settings were each changed, read back and put back, and no other setting changed with them. `Faster return`
+  and `High gain up to -1 dBFS` stayed off, as the X8 did not offer them. `Phone remote`, `Run from batteries on weak USB`
+  and the report-only `Remote code` were not changed.
+- **New COMB.** It opened from the page, and the X8 went on answering status requests in about 0.1 s. How it sounds was not checked.
+- **CPU test.** The page started it, followed it and read its log (7,278 characters). The figures for the recording pass match the
+  X8's CPU TEST screen, which was read as a picture over the link.
+- **BAT DETECTOR closed once** between the settings check and the CPU test: the X8 was on its home screen after a script had
+  sent empty packets, which the page does not do. Whether the packets or a HOME press caused that is not known.
+
+**CPU test (B304, 192 kHz, inputs 3 and 4, synthetic calls on, MIX file off, Bluetooth connected, one run).**
+
+| Condition | `dsp` across the modes the X8 offers | PITCH stereo `dsp` | `skip%` (PITCH stereo) |
+|---|---|---|---|
+| Standby, Auto volume off | 33 to 45, without the HET stereo row | 59 | 0 (0) |
+| Standby, Auto volume on | 36 to 51 | 64 | 0 (0) |
+| Recording, Auto volume off | 41 to 58 | 73 | 0 to 5 (21) |
+| Recording, Auto volume on | 46 to 64 | 76 | 2 to 8 (26) |
+| Recording, Auto volume on, chime decoders running | FD 69, COMB stereo 78 | not in the test | 11 to 12 |
+
+- Four rows lost input while recording, with `ring` at its limit of 8,192: COMB stereo (24 frames, and 1 `dry`), FD with Auto
+  volume on (236), PITCH stereo with Auto volume on (1,408), and COMB stereo with the chime decoders (1,060). These are frames the
+  bat app missed, for listening and detection. The test does not show whether the take's files lost anything.
+- On B294 only PITCH stereo lost input, and `dsp` was a few points lower in most modes. COMB has changed since then, and B294's
+  tests had no Bluetooth. A run started on the X8 with Bluetooth disconnected would show what the link costs.
+- The first row, HET stereo with the recorder stopped, has `dsp` 4 and `draw` 3, while its stages add up to 37. The cause is not
+  known, so that row's `dsp` should not be used.
+
 ## Step 71 test file: settings and the CPU test over Bluetooth, and the new COMB (built 2026-12-07, never installed: superseded by B304)
 
 `work/patch78/#PortaX8_0303.203` (B303, SHA-256 `043ec242…09f97f8d`). This file is B302 (Step 70) plus the changes below. All
 the checks in `tools/x8patch.py` pass, and two builds give the same file.
 
-- **The new COMB**, which hears all frequencies from Lowest bat call up without tuning. It has never run on a unit. The
+- **The new COMB**, which hears all frequencies from Lowest bat call up without tuning. It first ran on a unit with B304. The
   older COMB is under `Tune COMB with the wheel`, which the next build calls `Older COMB (3 frequencies)`. See
   [COMB without dead spots](#comb-without-dead-spots-2026-12-07).
 - **Backlight off when dimmed is saved at power-off.** It uses bit 3 of byte 14 of the saved settings, which earlier builds
