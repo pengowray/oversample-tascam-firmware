@@ -2363,10 +2363,10 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 76 test file: larger rings for takes with many tracks (2026-12-08, not installed yet)
+## Step 76 test file: larger rings for takes with many tracks (installed 2026-12-08)
 
 `work/patch83/#PortaX8_0308.203` (B308, SHA-256 `71aa0abe…d30c0e06`). This file is B307 (Step 75) plus the change below and the smaller
-SDRAM copy of the audio hook (commit `68bff42`), which has not run on the unit. All the checks in `tools/x8patch.py` pass, and two builds give the same file,
+SDRAM copy of the audio hook (commit `68bff42`). All the checks in `tools/x8patch.py` pass, and two builds give the same file,
 the second one from an empty target folder. The crash screen is still in it.
 
 It is for the grey columns and headphone dropouts in takes with many tracks (Step 75). The recording tasks hold the DSP task up, and
@@ -2401,13 +2401,27 @@ input ring, and `HOLD_UP_MOST` (0x8188FF70) is the longest, in blocks of 1/48,00
 
 **Memory.** Patch region free: 552 bytes. DTCM free: 1,320 bytes. ITCM free: 5,392 bytes.
 
-**What to check.**
+**On the unit (2026-12-08).** Takes of 3:19 to 3:21 in COMB, over Bluetooth with no pictures read. Each was measured for about 182 s, from about
+19 s after its start. Step 75 has B307's takes, which were the same except for the muted one:
 
-1. The three takes of Step 75 again (2 tracks, 6 tracks, 6 tracks plus MIX), with `Playing`: skipped analysis, lost input, dropouts and
-   the hold-up counters.
-2. 6 tracks plus MIX with `Muted`.
-3. The audio hook's share of the processor (`HOOK_CYCLES_PER_S`), against B307.
-4. By ear: the headphones in each mode, and BAT PLAYBACK.
+| Recorded (take) | Analysis skipped, B307 | Analysis skipped, B308 | Dropouts, B307 | Dropouts, B308 | DSP task's share of the time, B307 | The same, B308 |
+|---|---|---|---|---|---|---|
+| Tracks 3 and 4 (`261208_0194`) | 0.4% | 0 | 0 | 0 | 46 to 49% | 53 to 56% |
+| Tracks 1 to 6 (`261208_0195`) | 1.8% | 0 | 3 | 0 | 53 to 56% | 59 to 61% |
+| Tracks 1 to 6 plus MIX (`261208_0196`) | 2.3% | 0.12% | 5 | 0 | 55 to 59% | 63 to 65%, then 75% |
+| Tracks 1 to 6 plus MIX, headphones muted (`261208_0197`) | not measured | 0 | not measured | 0 | not measured | 43 to 49% |
+
+- No input was lost in any of them, and the recorder's error number stayed 0. The WAV files have not been checked.
+- **Hold-ups** of at least 20, 30 and 45 ms between two looks at the input ring, in those 182 s: 44, 2 and 0 with 2 tracks, 127, 20 and 0 with 6, 248, 33
+  and 0 with MIX, and 117, 39 and 0 with MIX and the headphones muted. So none reached 45 ms, and B307's rings covered
+  43 ms. B307's dropouts probably came from several hold-ups close together.
+- **Longer ones at the start.** Before the first take was measured there had been two gaps of 80 ms or more, the longest 225 ms, with two dropouts and 0.28 s of
+  input lost. They came with opening the bat screen or starting the first take; which one was not looked at. The later takes added none.
+- **The DSP task does more work than on B307:** about 6 to 8 points more of the time while playing. Reading the input ring from SDRAM and packing the output to 16 bits
+  are the likely causes. In the MIX take the share rose from 64% to 75% between 1:50 and 2:20 and stayed there. The cause is not known.
+- The audio hook's part is 5.3 to 7.1% of the processor. CPU tests on earlier builds read 7%.
+
+Not checked: the headphones in each mode and BAT PLAYBACK by ear, and a long take.
 
 ## Step 75 test file: a crash screen (installed 2026-12-07, no crash so far)
 
