@@ -2402,8 +2402,8 @@ it alternated 30 s without pictures and 30 s with pictures back to back. After t
 In all there were 1,758 requests and 13,544 picture packets. The recorder's buffer held at most 400,896 of 1,585,152 frames, and its error number
 stayed 0. The WAV files have not been checked.
 
-**The pictures are not the main cause of the grey columns.** The rates in that take are about the same without them. The probable cause
-is the load of recording 6 tracks plus MIX: the input lost did not rise in the first 5 min of `261207_0189`, which had 2 tracks.
+**The pictures are not the main cause of the grey columns.** The rates in that take are about the same without them. The cause
+is the number of tracks recorded (see the three takes below).
 
 | Load | Analysis skipped (share of the time) | Input lost | Headphone dropouts |
 |---|---|---|---|
@@ -2415,7 +2415,20 @@ is the load of recording 6 tracks plus MIX: the input lost did not rise in the f
   periods are shorter. The address in B307 is 0x2001C700 (`APP` plus 0x9D00).
 - The input ring was full (8,192 frames waiting) at some time before 10:05, which is the most `IN_WAITING_MOST` can show.
 - The lost input and the dropouts are in the bat app: its waterfall, its call detection and the headphones.
-- Not measured: the same take with fewer tracks, with no MIX file, with the headphones muted, or with Bluetooth off.
+- Not measured: the same take with the headphones muted or with Bluetooth off.
+
+**More tracks, more grey columns (2026-12-08).** Three takes of 3:18 each in COMB with `Playing`, over Bluetooth but with no pictures read.
+Each was measured for 181 s, from about 19 s after its start:
+
+| Recorded (take) | Analysis skipped (share of the time) | Input lost | Headphone dropouts | DSP task's share of the time |
+|---|---|---|---|---|
+| Tracks 3 and 4 (`261208_0191`) | 0.4% | 0 | 0 | 46 to 49% |
+| Tracks 1 to 6 (`261208_0192`) | 1.8% | 0.04 s | 3 | 53 to 56% |
+| Tracks 1 to 6 plus MIX (`261208_0193`) | 2.3% | 0.07 s | 5 | 55 to 59% |
+
+The recorder's error number stayed 0 in all three. The DSP task has time to spare on average, so the probable cause is short periods in
+which the recording tasks, which run first, hold it up for longer than the rings cover (about 43 ms). Each row is one take, so the
+difference between 6 tracks with and without MIX may be chance.
 
 So the freeze is rare, and how to cause it is not known. B307 stays on the unit to catch it.
 
@@ -2471,7 +2484,7 @@ Both need `Remote code` on and the link unlocked with the code. The messages are
   steps in it, because the parts of a picture are read at different moments.
 - Taps landed in the right place on BAT DETECTOR (FD) and on MANUAL (MIXER, MASTER, REC READY).
 - The waterfall had grey columns (time not analysed) during the take with pictures. Step 75 measured them: they are
-  about as common without pictures, so the probable cause is recording 6 tracks plus MIX.
+  about as common without pictures, and more common with more tracks.
 - Not checked: touches by hand, drags and long presses, the launcher, and the sound. The files of the take with pictures (`261207_0186`)
   have no faults (see [Lost audio in takes with many tracks](#lost-audio-in-takes-with-many-tracks-2026-12-07)).
 
