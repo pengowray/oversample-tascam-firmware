@@ -86,7 +86,10 @@ and 4 more to ignore.
 - **Transport state byte.** 0x10 stopped, 0x11 playing, 0x12 paused (a guess), 0x13 and 0x14
   searching forward and back, 0x81 recording, 0x82 record standby, 0x88 to 0x8A the recording
   guide's pages.
-- **No screen picture.** No packet carries one. TASCAM's app draws its own screens from these
+- **Current folder.** File command 0x14 gives its path as text, with `\` between the folders, from 4
+  bytes into the payload. The X8 sends zeros in place of the first two letters of the top folder, `SOUND`
+  (or `MTR` in multitrack mode). The file commands can't reach the folders above it or other folders of the card.
+- **No screen picture.** No stock packet carries one (B305 adds 0x424C). TASCAM's app draws its own screens from these
   packets, so it cannot show a bat screen.
 - **Do not send** class 0xF0 commands 0x50 to 0x57. They upload data and the last one probably
   starts a firmware update.

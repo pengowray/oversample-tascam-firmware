@@ -287,6 +287,9 @@ Drawing uses `embedded-graphics` and `u8g2-fonts`.
   in Qt, which these touches never reach). From B297 each new touch then shows the stock HOLD pop-up: the hook posts a press of
   the unused button code 0x4C, which task 1 answers with the pop-up while HOLD is on. No pop-up while a phone
   command is being carried out, because the pop-up drops button presses while it shows.
+- `touch_poll_hook` (from B305) replaces the only call to the touch poll (`bl` at 0x80DAD1C0, task 9). After
+  each poll it passes on a touch that came over Bluetooth, by the same path as a finger's. HOLD does not
+  lock these touches on the bat screens. It lifts the touch itself after about 10 s without another packet.
 - From B283 the power-off hook (`power_off_save_hook`) also writes the bat app's settings into 16
   spare bytes of the stock settings record (settings + 0xFE0) before the stock save, and the app reads
   them when it is built. See "The settings record's spare bytes" in [HOMEBREW.md](HOMEBREW.md).
