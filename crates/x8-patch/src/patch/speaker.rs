@@ -8,7 +8,7 @@
 //! the speaker itself, with its own order and delays. The SPEAKER setting and the headphone jack
 //! work as before.
 //!
-//! 1:1, and HET and COMB tuned low, would play the speaker's sound back through the microphones.
+//! 1:1, and HET and the tuned COMB tuned low, would play the speaker's sound back through the microphones.
 //! So the app is told about the speaker first (`BatApp::set_speaker`) and is silent in those
 //! cases with live input (`BatApp::speaker_muted`). The speaker amplifier is also off then, and
 //! during a take with Mute while recording on.

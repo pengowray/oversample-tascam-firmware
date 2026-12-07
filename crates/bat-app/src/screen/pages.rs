@@ -12,7 +12,7 @@ use super::{
 use crate::layout::{
     PHONE_CLOCK, PHONE_CODE, PHONE_CODE_BASELINE, PHONE_CODE_RIGHT, PHONE_REMOTE, QR_MARGIN, QR_MODULE, QR_TEXT_X,
     RECORD_GUANO, RECORD_LATER, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, RECORD_RETURN, SOUND_MUTE, SOUND_SPEAKER,
-    TESTS_BACKLIGHT, TESTS_CPU_TEST, TESTS_DEBUG, TESTS_DRAW, panel_switch, phone_time, qr_card,
+    SOUND_TUNED_COMB, TESTS_BACKLIGHT, TESTS_CPU_TEST, TESTS_DEBUG, TESTS_DRAW, panel_switch, phone_time, qr_card,
 };
 use crate::palette::*;
 use crate::{BatApp, Mode, RemoteCommand, RemoteResult, Setting, qr};
@@ -52,6 +52,10 @@ pub(super) const SPEAKER_NAME: &str = "Speaker";
 pub(super) const SPEAKER_STATE: [&str; 2] =
     ["Sound plays through headphones only", "Plays when no headphones are plugged in"];
 pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SETTINGS";
+/// On, COMB is the older one, which is tuned: see [`BatApp::tuned_comb`].
+pub(super) const TUNED_COMB_NAME: &str = "Tune COMB with the wheel";
+pub(super) const TUNED_COMB_STATE: [&str; 2] =
+    ["Covers all frequencies from Lowest bat call up", "Plays calls near 3 frequencies, 30 kHz apart"];
 /// The X8 patch's answer to a USB supply under 1.5 A: POWER SOURCE SELECT to BATTERY, in place of
 /// the stock question whose No turns on POWER SAVE MODE (44.1 and 48 kHz only).
 pub(super) const POWER_NAME: &str = "Run from batteries on weak USB";
@@ -69,8 +73,8 @@ pub(super) const LATER_STATE: [&str; 2] =
 /// In the recording bar while Mute while recording silences the headphones.
 pub(super) const MUTED_LABEL: &str = "MUTED";
 /// On the main screen while the sound would go to the X8's speaker and the app is silent, so the
-/// speaker does not play its own sound back through the microphones: in 1:1, and in HET and COMB
-/// tuned below `SPEAKER_MIN_TUNING_HZ`.
+/// speaker does not play its own sound back through the microphones: in 1:1, and in HET and the
+/// tuned COMB tuned below `SPEAKER_MIN_TUNING_HZ`.
 pub(super) const SPEAKER_MUTED_LINES: [&str; 2] = ["Speaker is silent in 1:1.", "Plug in headphones to listen."];
 pub(super) const SPEAKER_MUTED_LOW_LINES: [&str; 2] =
     ["Speaker is off: tuned below 30 kHz.", "Tune higher, or plug in headphones."];
@@ -254,6 +258,9 @@ pub(super) fn sound(app: &BatApp, fb: Fb) {
         let line = if on && !host_on { SPEAKER_HOST_OFF } else { state(&SPEAKER_STATE, on) };
         switch_panel(fb, SOUND_SPEAKER, SPEAKER_NAME, &[line], on, selected);
     }
+    let selected = app.selected_setting() == Setting::TunedComb;
+    let on = app.tuned_comb();
+    switch_panel(fb, SOUND_TUNED_COMB, TUNED_COMB_NAME, &[state(&TUNED_COMB_STATE, on)], on, selected);
 }
 
 /// The phone remote and its clock switch, the phone page's QR code, and the chime test.
@@ -467,8 +474,16 @@ pub(crate) fn lines_with_widths() -> std::vec::Vec<(std::string::String, i32, i3
     for line in [CODE_NEEDED_LINE, CODE_WRONG_LINE].iter().chain(&CODE_FIX_LINES) {
         add(&BODY, line, crate::layout::WF_W as i32 - 20);
     }
-    let states =
-        [MIX_FILE_FOLLOWS, DEBUG_STATE, DRAW_STATE, BACKLIGHT_STATE, GUANO_STATE, PAUSE_STATE, CLOCK_FROM_REMOTE_STATE];
+    let states = [
+        MIX_FILE_FOLLOWS,
+        DEBUG_STATE,
+        DRAW_STATE,
+        BACKLIGHT_STATE,
+        GUANO_STATE,
+        PAUSE_STATE,
+        CLOCK_FROM_REMOTE_STATE,
+        TUNED_COMB_STATE,
+    ];
     for line in states.iter().flatten().chain([&MIX_FILE_OVERRIDES, &GUANO_HELP]) {
         add(&SMALL, line, inside);
     }
@@ -482,6 +497,7 @@ pub(crate) fn lines_with_widths() -> std::vec::Vec<(std::string::String, i32, i3
         BACKLIGHT_NAME,
         CLOCK_FROM_REMOTE_NAME,
         PAUSE_NAME,
+        TUNED_COMB_NAME,
     ] {
         add(&BODY, name, 240);
     }

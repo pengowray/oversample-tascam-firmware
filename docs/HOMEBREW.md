@@ -5527,6 +5527,69 @@ stay shows for its own length plus 0.5 s: 0.9 to 1.8 s after one loud sound on s
 **Room.** About 1 KB of the patch region: the new code is in `gain_switch::watch` and `sample`, `inputs::on_channels`
 and `gain_paths::db`. 320 bytes are left (128 with a plain `cargo build`).
 
+## COMB without dead spots (2026-12-07)
+
+COMB hears calls at all frequencies from Lowest bat call up, without tuning. No test file has this yet. **Not tested
+on the unit.**
+
+**The problem.** The older COMB (the only one up to B302) is three heterodynes, 30 kHz apart, that hear 15 kHz either side. A call at
+one of the three tunings comes out at 0 Hz, and a call halfway between two comes out at 15 kHz, which many people
+cannot hear. With the tunings at 25, 55 and 85 kHz, 60 of the 249 tones at every 0.25 kHz from 17 to 79 kHz come out
+more than 6 dB down, counting only output from 1 to 12 kHz.
+
+**The new COMB.** The range from Lowest bat call up is divided into bands 8 kHz wide, as many as fit below 96 kHz: ten
+bands, 16 to 96 kHz, with the default. A call at f comes out at 1.5 kHz + ((f - Lowest bat call) mod 8 kHz), so always
+between 1.5 and 9.5 kHz. The computation is in `crates/bat-dsp/src/sideband_comb.rs`. It is the comb designed for the
+bat mic, with the bands starting at Lowest bat call instead of 16.5 kHz. At a record rate of 176.4 kHz the bands are
+7.35 kHz wide and still meet. The kHz values on the screen are then about 9% too high, as they are for the rest of
+the app, which always computes with 192 kHz.
+
+**On the screen.**
+
+- The line under the waterfall says `Covers 16 to 96 kHz` instead of `Tuned to 25, 55, 85 kHz`, and dashed lines mark
+  both ends on the waterfall, as they do for HET.
+- The wheel, and a tap or a drag on the waterfall, do nothing in COMB, as in 1:1. Lowest bat call moves the start of
+  the bands.
+- SETTINGS > Sound > `Tune COMB with the wheel`, off by default, brings back the older COMB with its tuning. It is saved
+  at power-off in bit 2 of byte 14 of the app's 16 bytes. Earlier builds leave the bit at 0 and ignore it, so the version of
+  the bytes is still 2.
+- With the built-in speaker, the new COMB is never silenced. It plays sound up to about 10 kHz, and with Lowest bat call at
+  14 kHz, the lowest choice, input from 0.25 to 10 kHz comes out at least 54 dB down. Distortion in the speaker adds
+  sound above 14 kHz, which COMB does hear, so check 4 is whether it howls.
+
+**Measured on a computer**, with tones at every 0.25 kHz from 17 to 79 kHz (the tests in `sideband_comb.rs`):
+
+| | New COMB | Older COMB at 25, 55 and 85 kHz |
+|---|---|---|
+| Output from 1 to 12 kHz, against the middle of a band | -3.0 to +0.1 dB | 60 of 249 tones more than 6 dB down |
+| Strongest output below 1 kHz | -20.3 dB | 0.0 dB |
+| White noise, against HET | +4.1 dB | +4.8 dB |
+
+Where two bands meet, a call is heard as two notes, 8 kHz apart and equally loud. The second note is 9.5 dB down 250
+Hz from the edge, 16 dB at 500 Hz, 24 dB at 1 kHz and 37 dB at 2 kHz. A sweeping call jumps from 9.5 to 1.5 kHz at
+each edge, and two calls 8 kHz apart come out at the same pitch.
+
+**CPU (estimate).** In the X8 build the new comb runs about 160 instructions per sample in stereo, against about 115
+for B302's, and 105 to 110 in mono, against about 75. From those counts, `dsp` in the CPU test would be 3 to 4 points
+higher while recording. From timing on a computer, scaled as in Step 19, it would be about 8 points higher. With B294,
+COMB in stereo with Auto volume on and the chime decoders running was at 62 while recording, so 65 to 70 is expected.
+FD was at 66 to 67 and lost nothing.
+
+**Room.** The patch region has 456 bytes free with `tools/build.sh` (B302: 832) and 264 with a plain `cargo build`,
+DTCM 1,532 (1,924) and ITCM 6,560 (6,592). The older COMB's mono and stereo code now share one loop, with the same
+output, bit for bit, which made part of the room.
+
+**What to check.**
+
+1. **Range.** In COMB, play a slow sweep from 17 to 80 kHz from a speaker that reaches that far, or listen to several
+   species. Is every frequency audible, with no note that sinks to 0 Hz?
+2. **Lowest bat call.** Set it to 20 kHz. Does the line under the waterfall say `Covers 20 to 92 kHz`, with the dashed lines
+   there?
+3. **The switch.** Turn on `Tune COMB with the wheel`. Does COMB tune with the wheel and the waterfall as before? Turn the X8 off
+   and on. Is the switch still on?
+4. **Speaker.** With the built-in speaker, Lowest bat call at 14 kHz and Auto volume on, does COMB stay free of howling?
+5. **CPU test.** Run it in standby and while recording. What is `dsp` for `COMB stereo`, and is any input lost?
+
 ## Time zone in exFAT file entries (2026-11-28)
 
 Read in V2.03 with the Ghidra project. The stored bytes were checked on a 128 GB card the X8 formatted (`tools/exfat_times.py`);

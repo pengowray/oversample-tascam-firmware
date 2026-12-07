@@ -29,6 +29,7 @@ use bat_dsp::detector::{CallDetector, DEFAULT_BAND_LO_HZ};
 use bat_dsp::freq_div::FrequencyDivider;
 use bat_dsp::heterodyne::{DEFAULT_COMB_SPACING_HZ, HetComb, Heterodyne};
 use bat_dsp::pitch_shift::PitchShifter;
+use bat_dsp::sideband_comb::SidebandComb;
 use bat_dsp::spectrum::{Column, SpectrumAnalyzer, power_to_db};
 use bat_dsp::time_expansion::TimeExpander;
 
@@ -273,8 +274,13 @@ fn main() {
     let line = |name: &str, t: f64| println!("{:<42}{:>10.2}", name, per_s(t));
     let mut het = Heterodyne::new(FS, 45_000.0);
     line("mode DSP: HET", run(&mut |a, b| het.process(a, b), &mut y));
-    let mut comb: HetComb<3> = HetComb::new(FS, 25_000.0, DEFAULT_COMB_SPACING_HZ, 3);
+    let mut comb: SidebandComb<24> = SidebandComb::new(FS, 16_000.0);
     line("mode DSP: COMB", run(&mut |a, b| comb.process(a, b), &mut y));
+    let mut y2 = vec![0.0f32; CHUNK];
+    line("mode DSP: COMB, stereo", run(&mut |a, b| comb.process_stereo(a, a, b, &mut y2[..a.len()]), &mut y));
+    let mut comb: HetComb<3> = HetComb::new(FS, 25_000.0, DEFAULT_COMB_SPACING_HZ, 3);
+    line("mode DSP: tuned COMB", run(&mut |a, b| comb.process(a, b), &mut y));
+    line("mode DSP: tuned COMB, stereo", run(&mut |a, b| comb.process_stereo(a, a, b, &mut y2[..a.len()]), &mut y));
     let mut fd = FrequencyDivider::new(FS);
     line("mode DSP: FD", run(&mut |a, b| fd.process(a, b), &mut y));
     let mut storage = vec![0.0f32; 96_000];

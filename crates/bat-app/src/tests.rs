@@ -172,9 +172,10 @@ fn dragging_on_the_waterfall_tunes_het() {
 }
 
 #[test]
-fn dragging_the_comb_past_its_end_keeps_the_same_lo_under_the_finger() {
+fn dragging_the_tuned_comb_past_its_end_keeps_the_same_lo_under_the_finger() {
     let mut storage = vec![0.0f32; 1024];
     let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_tuned_comb(true);
     app.set_mode(Mode::Comb);
     let wf = layout::waterfall();
     let x = wf.center().x;
@@ -199,10 +200,42 @@ fn dragging_the_comb_past_its_end_keeps_the_same_lo_under_the_finger() {
     assert_eq!(app.comb_first_hz, 16_000.0);
 }
 
+/// COMB hears everything from Lowest bat call up, so the wheel and the waterfall do nothing in it,
+/// as in 1:1.
+#[test]
+fn comb_hears_from_the_lowest_bat_call_up_and_is_not_tuned() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_mode(Mode::Comb);
+    assert_eq!((app.comb.lowest(), app.comb.highest()), (16_000.0, 96_000.0));
+    let (x, y) = (layout::waterfall().center().x, layout::waterfall().center().y);
+    assert!(!app.is_draggable(x, y) && !app.is_tappable(x, y));
+    let before = app.saved_settings();
+    app.wheel(5);
+    app.touch(x, y);
+    app.drag(x, y + 20);
+    assert_eq!(app.saved_settings(), before);
+
+    app.change_setting(Setting::LowestBatCall, 10);
+    assert_eq!((app.comb.lowest(), app.comb.highest()), (25_000.0, 89_000.0));
+
+    // The switch on the Sound page brings back the tuned COMB, and its tuning.
+    app.touch(layout::MENU.center().x, layout::MENU.center().y);
+    app.open_settings_page(SettingsPage::Sound);
+    let switch = layout::control_row(Setting::TunedComb).center();
+    app.touch(switch.x, switch.y);
+    assert!(app.tuned_comb());
+    app.touch(layout::DONE.center().x, layout::DONE.center().y);
+    assert!(app.is_draggable(x, y) && app.is_tappable(x, y));
+    app.wheel(5);
+    assert_eq!(app.comb_first_hz, 30_000.0);
+}
+
 #[test]
 fn the_lowest_bat_call_is_the_lowest_tuning() {
     let mut storage = vec![0.0f32; 1024];
     let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_tuned_comb(true);
     app.change_setting(Setting::LowestBatCall, -1);
     app.set_mode(Mode::Het);
     app.wheel(-1000);

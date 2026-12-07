@@ -36,6 +36,7 @@ use bat_dsp::detector::{CallDetector, CallEvent, DEFAULT_AUDIBLE_BAND_HZ, DEFAUL
 use bat_dsp::freq_div::FrequencyDivider;
 use bat_dsp::heterodyne::{DEFAULT_COMB_SPACING_HZ, DEFAULT_CUTOFF_HZ, HetComb, Heterodyne};
 use bat_dsp::pitch_shift::{PitchChannel, PitchShifter};
+use bat_dsp::sideband_comb::SidebandComb;
 use bat_dsp::spectrum::{Column, SpectrumAnalyzer};
 use bat_dsp::time_expansion::{ExpanderState, TimeExpander};
 
@@ -112,13 +113,16 @@ const MUTE_FADE_SAMPLES: f32 = 3_840.0;
 /// Margin shown either side of a call in its snapshot.
 const SNAP_MARGIN_MS: f32 = 2.0;
 
-/// HET's tuning and COMB's lowest tuning play on a speaker from here up: twice the low-pass
-/// cutoff of HET and of each COMB voice (see [`BatApp::speaker_muted`]).
+/// HET's tuning and the tuned COMB's lowest tuning play on a speaker from here up: twice the
+/// low-pass cutoff of HET and of each voice of the tuned COMB (see [`BatApp::speaker_muted`]).
 pub const SPEAKER_MIN_TUNING_HZ: f32 = 2.0 * DEFAULT_CUTOFF_HZ;
 const HET_MAX_HZ: f32 = 95_000.0;
 const HET_STEP_HZ: f32 = 500.0;
+/// The tuned COMB's number of tunings.
 const COMB_COUNT: usize = 3;
 const COMB_STEP_HZ: f32 = 1_000.0;
+/// COMB's bands repeat every 24 samples: 8 kHz wide at 192 kHz.
+const COMB_PERIOD: usize = 24;
 const FD_DIVISIONS: [u32; 5] = [4, 8, 10, 16, 20];
 const TE_FACTORS: [f32; 6] = [5.0, 8.0, 10.0, 16.0, 20.0, 32.0];
 const PITCH_FACTORS: [f32; 6] = [4.0, 8.0, 10.0, 16.0, 20.0, 32.0];
@@ -312,6 +316,8 @@ pub enum Setting {
     MuteWhileRecording,
     /// Whether the bat screens may play through the host's speaker: see [`BatApp::speaker_switch`].
     Speaker,
+    /// Whether COMB is the older one, which is tuned: see [`BatApp::tuned_comb`].
+    TunedComb,
     /// Whether the host runs from its cells when a USB supply is weak, instead of asking about
     /// the supply: see [`BatApp::set_power_option_available`].
     CellsOnWeakUsb,
@@ -327,7 +333,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Setting; 19] = [
+    pub const ALL: [Setting; 20] = [
         Setting::LowestBatCall,
         Setting::ListenTo,
         Setting::AutoLevel,
@@ -338,6 +344,7 @@ impl Setting {
         Setting::PauseWithRec,
         Setting::MuteWhileRecording,
         Setting::Speaker,
+        Setting::TunedComb,
         Setting::CellsOnWeakUsb,
         Setting::FasterReturn,
         Setting::LaterLowGain,
@@ -358,9 +365,11 @@ impl Setting {
             | Setting::CellsOnWeakUsb
             | Setting::FasterReturn
             | Setting::LaterLowGain => SettingsPage::Record,
-            Setting::ListenTo | Setting::AutoLevel | Setting::MuteWhileRecording | Setting::Speaker => {
-                SettingsPage::Sound
-            }
+            Setting::ListenTo
+            | Setting::AutoLevel
+            | Setting::MuteWhileRecording
+            | Setting::Speaker
+            | Setting::TunedComb => SettingsPage::Sound,
             Setting::ClockFromRemote | Setting::PhoneCode => SettingsPage::Phone,
             Setting::DebugInfo | Setting::DrawOnInput | Setting::BacklightOff => SettingsPage::Tests,
             Setting::LowestBatCall | Setting::Mark(_) => SettingsPage::Detect,
@@ -607,9 +616,13 @@ pub struct BatApp<'a> {
     samples: u64,
 
     het: Heterodyne,
-    comb: HetComb<COMB_COUNT>,
+    /// COMB, which hears everything from Lowest bat call up and is not tuned.
+    comb: SidebandComb<COMB_PERIOD>,
+    /// The older COMB, which is tuned, and whether COMB plays it.
+    het_comb: HetComb<COMB_COUNT>,
+    tuned_comb: bool,
     comb_first_hz: f32,
-    /// Which of the comb's LOs the finger moves: the nearest at touch down, kept for the drag.
+    /// Which of the tuned comb's LOs the finger moves: the nearest at touch down, kept for the drag.
     comb_grip: u8,
     fd: FrequencyDivider,
     fd_index: usize,
@@ -866,7 +879,9 @@ impl<'a> BatApp<'a> {
             field!((*this).min_bat_index).write(MIN_BAT_DEFAULT);
             field!((*this).samples).write(0);
             field!((*this).het).write(Heterodyne::new(sample_rate, 45_000.0));
-            field!((*this).comb).write(HetComb::new(sample_rate, 25_000.0, DEFAULT_COMB_SPACING_HZ, COMB_COUNT));
+            field!((*this).comb).write(SidebandComb::new(sample_rate, MIN_BAT_KHZ[MIN_BAT_DEFAULT] * 1000.0));
+            field!((*this).het_comb).write(HetComb::new(sample_rate, 25_000.0, DEFAULT_COMB_SPACING_HZ, COMB_COUNT));
+            field!((*this).tuned_comb).write(false);
             field!((*this).comb_first_hz).write(25_000.0);
             field!((*this).comb_grip).write(0);
             field!((*this).fd).write(FrequencyDivider::new(sample_rate));
@@ -997,9 +1012,9 @@ impl<'a> BatApp<'a> {
 
             let app = &mut *this;
             app.remote.configure(sample_rate as u32, bin_hz);
-            // Each call reaches about one of the comb's oscillators, and the comb
-            // scales its sum by 1 / count, so restore that to match HET's level.
-            app.comb.set_gain(COMB_COUNT as f32);
+            // Each call reaches about one of the tuned comb's oscillators, and it scales
+            // its sum by 1 / count, so restore that to match HET's level.
+            app.het_comb.set_gain(COMB_COUNT as f32);
             app.apply_settings();
             app.apply_lowest_bat_call();
         }
@@ -1037,6 +1052,8 @@ impl<'a> BatApp<'a> {
         self.set_mode(self.modes[i % self.modes.len()]);
     }
 
+    /// Not inlined: on the X8 the patch is about 500 bytes larger with a copy at each call.
+    #[inline(never)]
     pub fn set_mode(&mut self, mode: Mode) {
         if mode == self.mode {
             return;
@@ -1050,6 +1067,7 @@ impl<'a> BatApp<'a> {
     fn reset_mode(&mut self) {
         match self.mode {
             Mode::Het => self.het.reset(),
+            Mode::Comb if self.tuned_comb => self.het_comb.reset(),
             Mode::Comb => self.comb.reset(),
             Mode::Fd => self.fd.reset(),
             Mode::Te => {}
@@ -1392,8 +1410,8 @@ impl<'a> BatApp<'a> {
         !self.skip_analysis && self.screen != Screen::ChimeTest
     }
 
-    /// Lowest frequency counted as a bat call, in Hz. It is also the lowest that HET and COMB
-    /// can be tuned to.
+    /// Lowest frequency counted as a bat call, in Hz. It is also the lowest that COMB hears, and
+    /// the lowest that HET and the tuned COMB can be tuned to.
     pub fn lowest_bat_call_hz(&self) -> f32 {
         MIN_BAT_KHZ[self.min_bat_index] * 1000.0
     }
@@ -1459,6 +1477,7 @@ impl<'a> BatApp<'a> {
             Setting::PauseWithRec => self.pause_with_rec,
             Setting::MuteWhileRecording => self.mute_while_recording,
             Setting::Speaker => self.speaker_switch,
+            Setting::TunedComb => self.tuned_comb,
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb,
             Setting::FasterReturn => self.faster_return,
             Setting::LaterLowGain => self.later_low_gain,
@@ -1481,6 +1500,7 @@ impl<'a> BatApp<'a> {
             Setting::PauseWithRec => self.pause_with_rec = on,
             Setting::MuteWhileRecording => self.mute_while_recording = on,
             Setting::Speaker => self.speaker_switch = on,
+            Setting::TunedComb => self.set_tuned_comb(on),
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb = on,
             Setting::FasterReturn => self.faster_return = on,
             Setting::LaterLowGain => self.later_low_gain = on,
@@ -1514,6 +1534,28 @@ impl<'a> BatApp<'a> {
         self.detector.set_audible_band(DEFAULT_AUDIBLE_BAND_HZ.0, DEFAULT_AUDIBLE_BAND_HZ.1.min(band_lo - 1_000.0));
         self.classifier.set_band_lo_hz(band_lo);
         self.classifier.set_min_bat_hz(min);
+        self.comb.set_lowest(min);
+    }
+
+    /// Whether COMB is the older one, with three tunings 30 kHz apart that the wheel and the
+    /// waterfall move. It hears both sides of each, so a call at a tuning comes out at 0 Hz. Off by
+    /// default: COMB then hears everything from Lowest bat call up, and nothing is tuned.
+    pub fn tuned_comb(&self) -> bool {
+        self.tuned_comb
+    }
+
+    #[inline(never)]
+    pub fn set_tuned_comb(&mut self, on: bool) {
+        self.tuned_comb = on;
+        if self.mode == Mode::Comb {
+            self.level.sound_changed();
+            self.reset_mode();
+        }
+    }
+
+    /// Whether the current mode is tuned, with the wheel and the waterfall.
+    fn is_tuned(&self) -> bool {
+        self.mode == Mode::Het || (self.mode == Mode::Comb && self.tuned_comb)
     }
 
     pub fn het_lo_hz(&self) -> f32 {
@@ -1868,9 +1910,11 @@ impl<'a> BatApp<'a> {
     }
 
     /// Whether the output is silent because the mode would play the speaker's own sound, picked
-    /// up by the microphones, back through the speaker, which howls. 1:1 always does. HET and COMB
-    /// do when tuned below [`SPEAKER_MIN_TUNING_HZ`]: a tone at f is heard at tuning - f, and that
-    /// tone is heard at f again, with both inside the 15 kHz the low-pass filter lets through.
+    /// up by the microphones, back through the speaker, which howls. 1:1 always does. HET and the
+    /// tuned COMB do when tuned below [`SPEAKER_MIN_TUNING_HZ`]: a tone at f is heard at
+    /// tuning - f, and that tone is heard at f again, with both inside the 15 kHz the low-pass
+    /// filter lets through. COMB plays sound up to about 10 kHz, which it hears 54 dB down with its
+    /// lowest band at 14 kHz, the lowest choice of Lowest bat call.
     /// FD, TE and PITCH only lower a sound. Files in BAT PLAYBACK play on the speaker in every mode.
     pub fn speaker_muted(&self) -> bool {
         self.speaker()
@@ -1878,7 +1922,7 @@ impl<'a> BatApp<'a> {
             && match self.mode {
                 Mode::Thru => true,
                 Mode::Het => self.het_lo_hz() < SPEAKER_MIN_TUNING_HZ,
-                Mode::Comb => self.comb_first_hz < SPEAKER_MIN_TUNING_HZ,
+                Mode::Comb => self.tuned_comb && self.comb_first_hz < SPEAKER_MIN_TUNING_HZ,
                 Mode::Fd | Mode::Te | Mode::Pitch => false,
             }
     }
@@ -2217,11 +2261,11 @@ impl<'a> BatApp<'a> {
         let step = |i: usize, len: usize| (i as i32 + steps).clamp(0, len as i32 - 1) as usize;
         match self.mode {
             Mode::Het => self.set_het_lo(self.het.lo() + steps as f32 * HET_STEP_HZ),
-            Mode::Comb => self.set_comb_first(self.comb_first_hz + steps as f32 * COMB_STEP_HZ),
+            Mode::Comb if self.tuned_comb => self.set_comb_first(self.comb_first_hz + steps as f32 * COMB_STEP_HZ),
             Mode::Fd => self.fd_index = step(self.fd_index, FD_DIVISIONS.len()),
             Mode::Te => self.te_index = step(self.te_index, TE_FACTORS.len()),
             Mode::Pitch => self.pitch_index = step(self.pitch_index, PITCH_FACTORS.len()),
-            Mode::Thru => {}
+            Mode::Comb | Mode::Thru => {}
         }
         self.apply_settings();
     }
@@ -2394,7 +2438,7 @@ impl<'a> BatApp<'a> {
     }
 
     /// A finger moving after touching down at a point that was passed to
-    /// [`touch`](Self::touch): on the waterfall, HET and COMB follow it.
+    /// [`touch`](Self::touch): on the waterfall, HET and the tuned COMB follow it.
     pub fn drag(&mut self, x: i32, y: i32) {
         if let Some((_, y0)) = self.gesture.down {
             self.gesture.at = (x, y);
@@ -2423,7 +2467,9 @@ impl<'a> BatApp<'a> {
                 Mode::Het => self.set_het_lo(hz),
                 // The LO grabbed at touch down stays under the finger. Choosing the nearest
                 // LO again here made the comb jump once it stopped at either end of its range.
-                Mode::Comb => self.set_comb_first(hz - self.comb_grip as f32 * DEFAULT_COMB_SPACING_HZ),
+                Mode::Comb if self.tuned_comb => {
+                    self.set_comb_first(hz - self.comb_grip as f32 * DEFAULT_COMB_SPACING_HZ)
+                }
                 _ => {}
             }
         }
@@ -2443,7 +2489,7 @@ impl<'a> BatApp<'a> {
         }
         self.screen == Screen::Main
             && !self.cpu_test.running
-            && matches!(self.mode, Mode::Het | Mode::Comb)
+            && self.is_tuned()
             && layout::waterfall_freq_at(x, y).is_some()
     }
 
@@ -2574,7 +2620,7 @@ impl<'a> BatApp<'a> {
     fn tune_to(&mut self, hz: f32) {
         match self.mode {
             Mode::Het => self.set_het_lo(hz),
-            Mode::Comb => {
+            Mode::Comb if self.tuned_comb => {
                 // Move the comb so its nearest LO lands on the frequency.
                 let spacing = DEFAULT_COMB_SPACING_HZ;
                 let i = libm::roundf((hz - self.comb_first_hz) / spacing).clamp(0.0, (COMB_COUNT - 1) as f32);
@@ -2594,7 +2640,7 @@ impl<'a> BatApp<'a> {
         let last_max = VIEW_HI_HZ - (COMB_COUNT - 1) as f32 * DEFAULT_COMB_SPACING_HZ;
         self.comb_first_hz =
             (libm::roundf(hz / COMB_STEP_HZ) * COMB_STEP_HZ).clamp(self.lowest_bat_call_hz(), last_max);
-        self.comb.set_evenly_spaced(self.comb_first_hz, DEFAULT_COMB_SPACING_HZ, COMB_COUNT);
+        self.het_comb.set_evenly_spaced(self.comb_first_hz, DEFAULT_COMB_SPACING_HZ, COMB_COUNT);
     }
 
     fn apply_settings(&mut self) {
@@ -2861,6 +2907,7 @@ impl<'a> BatApp<'a> {
             // The second filter still holds whatever it held when stereo last stopped.
             match self.mode {
                 Mode::Het => self.het.copy_filter_to_second_channel(),
+                Mode::Comb if self.tuned_comb => self.het_comb.copy_filter_to_second_channel(),
                 Mode::Comb => self.comb.copy_filter_to_second_channel(),
                 // The left shifter carries on. The right ear holds sound from when stereo
                 // last stopped, so it starts from silence, under the switch fade, in step
@@ -2909,6 +2956,7 @@ impl<'a> BatApp<'a> {
             self.last_ears = [left[len - 1], right[len - 1]];
             match self.mode {
                 Mode::Het => self.het.process_stereo(left, right, out_l, out_r),
+                Mode::Comb if self.tuned_comb => self.het_comb.process_stereo(left, right, out_l, out_r),
                 Mode::Comb => self.comb.process_stereo(left, right, out_l, out_r),
                 Mode::Pitch => self.pitch.process_stereo(&mut self.bufs.pitch_right, left, right, out_l, out_r),
                 _ => {
@@ -2928,6 +2976,7 @@ impl<'a> BatApp<'a> {
             let out = &mut self.out[..len];
             match self.mode {
                 Mode::Het => self.het.process(mono, out),
+                Mode::Comb if self.tuned_comb => self.het_comb.process(mono, out),
                 Mode::Comb => self.comb.process(mono, out),
                 Mode::Fd => self.fd.process(mono, out),
                 Mode::Te if !slowed => out.copy_from_slice(&self.te_out[..len]),
@@ -3173,7 +3222,7 @@ impl<'a> BatApp<'a> {
     }
 
     /// Whether a tap at (x, y) would do something: the menu button, a mode
-    /// button, the waterfall in HET or COMB mode (where a tap tunes), or a
+    /// button, the waterfall in HET or the tuned COMB (where a tap tunes), or a
     /// control on the settings screen.
     pub fn is_tappable(&self, x: i32, y: i32) -> bool {
         if self.cpu_test.running {
@@ -3219,7 +3268,7 @@ impl<'a> BatApp<'a> {
         }
         layout::MENU.contains(embedded_graphics::prelude::Point::new(x, y))
             || layout::mode_button_at(x, y, self.modes).is_some()
-            || (matches!(self.mode, Mode::Het | Mode::Comb) && layout::waterfall_freq_at(x, y).is_some())
+            || (self.is_tuned() && layout::waterfall_freq_at(x, y).is_some())
     }
 
     /// Seconds of time-expansion playback still to come, while playing.

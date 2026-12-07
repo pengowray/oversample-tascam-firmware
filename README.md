@@ -33,8 +33,8 @@ update can leave the unit needing repair.
   another folder at the top of the card instead, so files the X8 itself can't play can be kept out
   of SOUND. From B256, TE in BAT PLAYBACK plays the whole file slowed, 5 to 32 times (not yet tried
   on a unit).
-- **Listening modes:** heterodyne (HET), comb, frequency division (FD), time expansion (TE) and 1:1,
-  in stereo for HET, COMB and 1:1.
+- **Listening modes:** heterodyne (HET), comb (COMB, which needs no tuning), frequency division
+  (FD), time expansion (TE) and 1:1, in stereo for HET, COMB and 1:1.
 - **A waterfall** from 0 to about 96 kHz, with bat calls, steady tones, audible sounds and clicks
   marked as they are detected.
 - **Auto volume** for the headphones, with a Bats only choice that is silent between calls.

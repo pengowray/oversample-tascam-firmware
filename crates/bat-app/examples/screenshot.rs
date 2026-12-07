@@ -41,6 +41,7 @@
 //! `X8=recording`.
 //! `SPEAKER=on` says the host plays through its speaker, for the main screen's notice in 1:1 and
 //! the Record page's switch; `SPEAKER=hostoff` and `SPEAKER=switchoff` show that switch's other lines.
+//! `TUNED_COMB=on` turns Tune COMB with the wheel on, for the Sound page and the main screen in COMB.
 //! `REC_READY=off` shows MANUAL's MASTER with REC READY off, for the settings screen's MIX file row.
 //! `TAKE_MIX=on` or `TAKE_MIX=off` says whether the take being recorded has a MIX file, for the CPU
 //! test.
@@ -217,6 +218,7 @@ fn main() {
     app.set_mute_while_recording(std::env::var("MUTE").as_deref() == Ok("on"));
     // As the X8 patch, which keeps the settings in the X8's settings record.
     app.set_settings_kept(std::env::var("X8").is_ok());
+    app.set_tuned_comb(std::env::var("TUNED_COMB").is_ok_and(|v| v == "on"));
     // SPEAKER=on: the host plays through its speaker. SPEAKER=hostoff: its own setting is off.
     // SPEAKER=switchoff: the app's Speaker switch is off.
     if let Ok(speaker) = std::env::var("SPEAKER") {

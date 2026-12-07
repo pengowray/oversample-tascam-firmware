@@ -53,7 +53,7 @@ function screenPoint(ev) {
   const r = canvas.getBoundingClientRect();
   return [Math.floor((ev.clientX - r.left) * W / r.width), Math.floor((ev.clientY - r.top) * H / r.height)];
 }
-// Show a pointer where a tap does something (mode buttons; the waterfall in HET and COMB).
+// Show a pointer where a tap does something (mode buttons; the waterfall in HET).
 canvas.addEventListener('pointermove', (ev) => {
   const [x, y] = screenPoint(ev);
   canvas.style.cursor = emu.is_tappable(x, y) ? 'pointer' : 'default';

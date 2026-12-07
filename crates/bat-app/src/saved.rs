@@ -10,7 +10,11 @@ use crate::{AutoVolume, BatApp, Mode, Setting};
 pub const SAVED_BYTES: usize = 16;
 /// Changes whenever the layout below does, so bytes from another build are ignored. Version 1 is
 /// version 2 without the two gain path switches (bits 6 and 7 of byte 14), so it still loads.
+///
+/// Bit 2 of byte 14, the tuned COMB, came later. It is 0 in the bytes of earlier builds, which is
+/// off, and those builds ignore it, so the version is still 2.
 const VERSION: u8 = 2;
+const TUNED_COMB: u8 = 0x04;
 const FASTER_RETURN: u8 = 0x40;
 const LATER_LOW_GAIN: u8 = 0x80;
 
@@ -70,6 +74,7 @@ impl BatApp<'_> {
         }
         out[2] = self.marked & 0x3f;
         out[14] = self.level.volume() as u8
+            | if self.tuned_comb { TUNED_COMB } else { 0 }
             | if self.faster_return { FASTER_RETURN } else { 0 }
             | if self.later_low_gain { LATER_LOW_GAIN } else { 0 };
         if self.remote.code_required {
@@ -108,6 +113,7 @@ impl BatApp<'_> {
         self.remote.on = on(7);
         self.marked = saved[2] & 0x3f;
         self.level.set_volume(AutoVolume::ALL[(saved[14] & 3).min(2) as usize]);
+        self.tuned_comb = saved[14] & TUNED_COMB != 0;
         self.faster_return = saved[14] & FASTER_RETURN != 0;
         self.later_low_gain = saved[14] & LATER_LOW_GAIN != 0;
         if saved[2] & HAS_CODE != 0 && saved[8..14].iter().all(u8::is_ascii_digit) {

@@ -107,3 +107,24 @@ fn the_gain_path_switches_are_kept_and_version_1_still_loads() {
     assert!(!new.faster_return() && !new.later_low_gain());
     assert_eq!(new.auto_volume(), AutoVolume::BatsOnly);
 }
+
+/// The tuned COMB's switch is bit 2 of byte 14, which earlier builds always saved as 0 and ignore.
+#[test]
+fn the_tuned_comb_switch_is_kept_and_bytes_from_before_it_load_with_it_off() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_auto_volume(AutoVolume::On);
+    let before = app.saved_settings();
+    app.change_setting(Setting::TunedComb, 1);
+    app.set_comb_first(31_000.0);
+    let saved = app.saved_settings();
+    assert_eq!(saved[14], before[14] | 4);
+    let mut storage = vec![0.0f32; 1024];
+    let mut new = BatApp::new(FS, &mut storage, buffers());
+    assert!(!new.tuned_comb());
+    assert!(new.load_settings(&saved));
+    assert!(new.tuned_comb());
+    assert_eq!((new.auto_volume(), new.comb_first_hz), (AutoVolume::On, 31_000.0));
+    assert!(new.load_settings(&before));
+    assert!(!new.tuned_comb());
+}

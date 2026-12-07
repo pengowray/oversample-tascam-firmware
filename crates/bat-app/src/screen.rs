@@ -589,19 +589,22 @@ fn waterfall(app: &BatApp, fb: Fb) {
         fill(fb, Rectangle::new(Point::new(25, y), Size::new(3, 1)), color);
     }
 
-    // What the current mode listens to.
-    match app.mode {
-        Mode::Het => {
-            let lo = app.het.lo();
-            for edge in [lo - DEFAULT_CUTOFF_HZ, lo + DEFAULT_CUTOFF_HZ] {
-                if in_view(edge) {
-                    dashed(fb, WF_X, right, y_of(edge), ACCENT);
-                }
-            }
-            hline(fb, WF_X, right, y_of(lo), ACCENT);
+    // What the current mode listens to: dashed lines at the lowest and highest frequency heard,
+    // and a line at each tuning.
+    let edges = match app.mode {
+        Mode::Het => [app.het.lo() - DEFAULT_CUTOFF_HZ, app.het.lo() + DEFAULT_CUTOFF_HZ],
+        Mode::Comb if !app.tuned_comb => [app.comb.lowest(), app.comb.highest()],
+        _ => [-1.0; 2],
+    };
+    for edge in edges {
+        if in_view(edge) {
+            dashed(fb, WF_X, right, y_of(edge), ACCENT);
         }
-        Mode::Comb => {
-            for i in 0..app.comb.active() {
+    }
+    match app.mode {
+        Mode::Het => hline(fb, WF_X, right, y_of(app.het.lo()), ACCENT),
+        Mode::Comb if app.tuned_comb => {
+            for i in 0..app.het_comb.active() {
                 let lo = app.comb_first_hz + i as f32 * DEFAULT_COMB_SPACING_HZ;
                 if in_view(lo) {
                     hline(fb, WF_X, right, y_of(lo), ACCENT);
@@ -625,7 +628,7 @@ fn waterfall(app: &BatApp, fb: Fb) {
                 }
             }
         }
-        Mode::Fd | Mode::Pitch | Mode::Thru => {}
+        Mode::Comb | Mode::Fd | Mode::Pitch | Mode::Thru => {}
     }
 
     // Marked detections (ticks in the strip under the waterfall, coloured by
@@ -753,6 +756,11 @@ fn value_line(app: &BatApp, fb: Fb) {
         Mode::Het => {
             text(fb, &BODY, "Tuned to", label, y, LEFT, TEXT_MUTED);
             text(fb, &VALUE, format_args!("{} kHz", Fixed::new(app.het.lo() / 1000.0, 1)), x, y, LEFT, TEXT);
+        }
+        Mode::Comb if !app.tuned_comb => {
+            text(fb, &BODY, "Covers", label, y, LEFT, TEXT_MUTED);
+            let (low, high) = (app.comb.lowest() / 1000.0, app.comb.highest() / 1000.0);
+            text(fb, &VALUE, format_args!("{} to {} kHz", Fixed::new(low, 0), Fixed::new(high, 0)), x, y, LEFT, TEXT);
         }
         Mode::Comb => {
             text(fb, &BODY, "Tuned to", label, y, LEFT, TEXT_MUTED);
