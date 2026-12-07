@@ -123,8 +123,8 @@ patched update file.
 | `.bss` | Patch region | Yes, as zeros | |
 | `.noinit` | Patch region | No | Buffers the patch writes before it reads them: the app's large buffers and the off-screen frame. |
 | `.itcm` | ITCM from 0x31B00 | Yes, at its load address in the patch region | Copied into ITCM by `load_itcm` the first time a bat screen opens. |
-| `.dtcm` | DTCM from 0x20011D00 | No | App state, the input ring, the DSP task's stack (32 KB) and the card reader task's stack (10 KB). |
-| Fixed addresses (`spare.rs`) | SDRAM 0x865E2000 and 0x87EB0000 onwards | No | Output ring (cached), the display buffer, TE storage, task 1's patch stack and BAT PLAYBACK's read ring (uncached). |
+| `.dtcm` | DTCM from 0x20011D00 | No | App state, the output ring (until B308, the input ring), the DSP task's stack (32 KB) and the card reader task's stack (10 KB). |
+| Fixed addresses (`spare.rs`) | SDRAM 0x865E2000 and 0x87EB0000 onwards | No | Input ring (cached; until B308, the output ring), the display buffer, TE storage, task 1's patch stack and BAT PLAYBACK's read ring (uncached). |
 
 `crates/x8-patch/x8patch.ld` is the linker script; its comments give the reasons for each range. At
 B272 the patched update file is 25,859,340 bytes, 365,804 bytes longer than the official one.

@@ -2363,6 +2363,52 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 76 test file: larger rings for takes with many tracks (2026-12-08, not installed yet)
+
+`work/patch83/#PortaX8_0308.203` (B308, SHA-256 `71aa0abe…d30c0e06`). This file is B307 (Step 75) plus the change below and the smaller
+SDRAM copy of the audio hook (commit `68bff42`), which has not run on the unit. All the checks in `tools/x8patch.py` pass, and two builds give the same file,
+the second one from an empty target folder. The crash screen is still in it.
+
+It is for the grey columns and headphone dropouts in takes with many tracks (Step 75). The recording tasks hold the DSP task up, and
+the rings between the audio interrupt and the bat app were too small to cover that.
+
+| | B307 | B308 |
+|---|---|---|
+| Input ring | 8,192 frames (43 ms), DTCM | 15,360 frames (80 ms), cached SDRAM at 0x865e2000 |
+| Output ring | 15,360 frames, two `f32` each, cached SDRAM at 0x865e2000 | 16,384 frames (85 ms), two 16-bit samples each, DTCM |
+| Output queued before the headphones start, which is how far they lag | 8,192 frames (43 ms) | 12,288 frames (64 ms) |
+| The same after a dropout, at most | 75 to 80 ms | 85 ms |
+| The analysis is skipped when | more than 5,120 frames of input wait (27 ms) | the input ring has less than 16 ms of room, or the headphones less than 16 ms of sound left |
+
+- **With the headphones muted** (`Mute while recording`) only the input ring counts, so the analysis is skipped only after a hold-up
+  of more than about 64 ms.
+- **16 bits** put the rounding noise of the headphone sound about 98 dB below the loudest sound the bat app plays. The recordings
+  are not affected.
+- **BAT PLAYBACK** queues 75 ms instead of 64 ms, because the audio hook now waits for 64 ms before it starts.
+- The code is in `x8_patch::rings`, with host tests.
+
+**A model of the rings** (one step for each audio block; the hold-ups are made up so that B307's row is near Step 75's figures):
+
+| | Analysis skipped | Headphone dropouts in 181 s |
+|---|---|---|
+| B307 | 1.9% | 3.9 |
+| B308 | 0.02% | 0.1 |
+
+The real hold-ups have not been measured, so this says only that the change can help.
+
+**Counters, readable over Bluetooth.** `HOLD_UPS` (0x81890154, 5 words) counts the gaps of at least 20, 30, 45, 60 and 80 ms between two looks at the
+input ring, and `HOLD_UP_MOST` (0x8188FF70) is the longest, in blocks of 1/48,000 s. `skipped_chunks` is still at 0x2001C700.
+
+**Memory.** Patch region free: 552 bytes. DTCM free: 1,320 bytes. ITCM free: 5,392 bytes.
+
+**What to check.**
+
+1. The three takes of Step 75 again (2 tracks, 6 tracks, 6 tracks plus MIX), with `Playing`: skipped analysis, lost input, dropouts and
+   the hold-up counters.
+2. 6 tracks plus MIX with `Muted`.
+3. The audio hook's share of the processor (`HOOK_CYCLES_PER_S`), against B307.
+4. By ear: the headphones in each mode, and BAT PLAYBACK.
+
 ## Step 75 test file: a crash screen (installed 2026-12-07, no crash so far)
 
 `work/patch82/#PortaX8_0307.203` (B307, SHA-256 `7e933a96…04be5a41e`). This file is B306 (Step 74) plus the change below. All the
