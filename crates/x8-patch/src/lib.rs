@@ -15,6 +15,7 @@ pub mod link_read;
 pub mod phone_stream;
 pub mod power_source;
 pub mod redraw;
+pub mod rings;
 pub mod take_guano;
 pub mod usb_audio;
 pub mod wide;

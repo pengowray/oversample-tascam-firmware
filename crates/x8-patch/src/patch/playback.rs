@@ -15,14 +15,15 @@ use bat_app::{BatApp, InputKind};
 use bat_dsp::resample::Resampler;
 use bat_dsp::wav::{self, Format};
 use x8_patch::card::{header_info, heard_frame, pack_root};
+use x8_patch::rings::{OUT_FRAMES, PRIME_FRAMES};
 
-use super::audio::PRIME_FRAMES;
+use super::audio::queue_output;
 use super::reader::{
     CLOSE, DETAILS_COMMANDS, Event, FILE_COMMANDS, FOLDER_REQUESTS, OPEN, RING_FAILED, RING_TAKEN, RING_WRITTEN,
     SCAN_COMMANDS, events, running,
 };
 use super::state::{
-    BLOCKS, IN_DROPPED, IN_DROPPED_SEEN, IN_READ, IN_WRITE, OUT_READ, OUT_WRITE, PLAYBACK, SOURCE_PEAK,
+    BLOCKS, IN_DROPPED, IN_DROPPED_SEEN, IN_READ, IN_WRITE, OUT_READ, OUT_RING, OUT_WRITE, PLAYBACK, SOURCE_PEAK,
 };
 use super::{Slot, spare};
 
@@ -37,12 +38,12 @@ const STAGE_WORDS: usize = STAGE_BYTES as usize / 4 + 2;
 const _: () = assert!(STAGE_BYTES >= x8_patch::card::MOST_BLOCK_ALIGN as u32);
 // The app's output goes back into the buffers the file's frames were decoded into.
 const _: () = assert!(IN_STEP == OUT_STEP);
-/// Frames kept in the output ring while a file plays (64 ms): more than the 43 ms the audio hook
+/// Frames kept in the output ring while a file plays (75 ms): more than the 64 ms the audio hook
 /// waits for before it starts, so a slow pass does not run it dry, and few enough that PLAY and
 /// a seek are heard soon. While nothing plays, a little over what the hook waits for.
-const PLAY_FILL: u32 = 12_288;
+const PLAY_FILL: u32 = PRIME_FRAMES + 2_048;
 const SILENCE_FILL: u32 = PRIME_FRAMES + 1_024;
-const _: () = assert!(PLAY_FILL <= spare::OUT_FRAMES);
+const _: () = assert!(PLAY_FILL <= OUT_FRAMES);
 /// While a file plays, the app skips its analysis when the output ring falls below this (21 ms
 /// left), until it is back above the second figure, so the sound keeps going.
 const ANALYSIS_OFF_BELOW: u32 = 4_096;
@@ -317,7 +318,6 @@ fn ring_frames(p: &Play) -> u32 {
 /// are decoded again next time.
 fn make_sound(app: &mut BatApp<'static>, p: &mut Play, start: u32, time_blocks: u32) {
     let Some(format) = p.format else { return };
-    let out = spare::OUT_RING as *mut f32;
     let mut stage = [0u32; STAGE_WORDS];
     // The file's frames, then the app's output.
     let mut in_l = [0.0f32; IN_STEP];
@@ -373,20 +373,7 @@ fn make_sound(app: &mut BatApp<'static>, p: &mut Play, start: u32, time_blocks: 
             break;
         }
         app.process(&file_l[..made], &file_r[..made], &mut in_l[..made], &mut in_r[..made]);
-        let mut at = (write % spare::OUT_FRAMES) as usize;
-        for (&l, &r) in in_l[..made].iter().zip(&in_r[..made]) {
-            // SAFETY: `at` is below OUT_FRAMES, so both samples are inside the output ring.
-            unsafe {
-                ptr::write_volatile(out.add(2 * at), l);
-                ptr::write_volatile(out.add(2 * at + 1), r);
-            }
-            at += 1;
-            if at == spare::OUT_FRAMES as usize {
-                at = 0;
-            }
-        }
-        // Both samples of every frame are written before the interrupt can read them.
-        OUT_WRITE.store(write.wrapping_add(made as u32), Release);
+        queue_output(write, &in_l[..made], &in_r[..made]);
         p.out_done += made as u64;
     }
 }
@@ -438,17 +425,14 @@ fn copy_from_ring(stage: &mut [u32; STAGE_WORDS], from: u32, bytes: u32) -> usiz
 
 /// Keep the output ring at SILENCE_FILL frames of silence while nothing plays.
 fn top_up_silence() {
-    let out = spare::OUT_RING as *mut f32;
     let write = OUT_WRITE.load(Relaxed);
     let used = write.wrapping_sub(OUT_READ.load(Acquire));
     let missing = SILENCE_FILL.saturating_sub(used);
+    let ring = OUT_RING.0.get().cast::<u32>();
     for i in 0..missing {
-        let at = (write.wrapping_add(i) % spare::OUT_FRAMES) as usize;
-        // SAFETY: `at` is below OUT_FRAMES, so both samples are inside the output ring.
-        unsafe {
-            ptr::write_volatile(out.add(2 * at), 0.0);
-            ptr::write_volatile(out.add(2 * at + 1), 0.0);
-        }
+        let at = (write.wrapping_add(i) % OUT_FRAMES) as usize;
+        // SAFETY: `at` is below OUT_FRAMES, so the frame is inside the output ring.
+        unsafe { ptr::write_volatile(ring.add(at), 0) };
     }
     OUT_WRITE.store(write.wrapping_add(missing), Release);
 }

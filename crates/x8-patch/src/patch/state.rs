@@ -3,8 +3,9 @@ use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicBool, AtomicU32};
 
 use bat_app::{BatApp, CachedBuffers};
+use x8_patch::rings::{HOLD_UP_MS, OUT_FRAMES};
 
-use super::{Slot, spare, stock};
+use super::{Slot, stock};
 
 // Task 1 only.
 pub(super) static CALLS: AtomicU32 = AtomicU32::new(0);
@@ -74,6 +75,11 @@ pub(super) static LOAD_WINDOW_START: AtomicU32 = AtomicU32::new(0);
 // Shared with the audio interrupt.
 pub(super) static BAT_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub(super) static BLOCKS: AtomicU32 = AtomicU32::new(0);
+/// Frames written to and read from the input ring. These keep counting past the ring's size,
+/// and a frame's place in the ring is the count modulo `IN_FRAMES`. 2^32 is not a multiple of
+/// that, so when the write count wraps, after 6.2 hours of sound on the bat screen, its place
+/// moves back 4,096 frames. If more than 4,096 frames are waiting in the 21 ms after that, new
+/// frames overwrite some of them, and the app hears the new ones twice.
 pub(super) static IN_WRITE: AtomicU32 = AtomicU32::new(0); // interrupt
 pub(super) static IN_READ: AtomicU32 = AtomicU32::new(0); // task 1
 pub(super) static IN_DROPPED: AtomicU32 = AtomicU32::new(0); // interrupt
@@ -83,12 +89,7 @@ pub(super) static IN_DROPPED: AtomicU32 = AtomicU32::new(0); // interrupt
 pub(super) static IN_HOLE_AT: AtomicU32 = AtomicU32::new(0); // interrupt
 pub(super) static IN_DROPPED_SEEN: AtomicU32 = AtomicU32::new(0); // DSP task
 /// Frames written to and read from the output ring. These keep counting past the ring's
-/// size, and a frame's place in the ring is the count modulo `OUT_FRAMES`. 2^32 is not a
-/// multiple of that, so when a count wraps, after 6.2 hours of sound on the bat screen, its
-/// place moves back 4,096 frames. The write count wraps first. In the 8,192 frames until the
-/// read count wraps too, about 21 ms of sound plays early, and then plays again in its right
-/// place, with a click at each jump. The `%` keeps every place inside the ring, so nothing
-/// else happens.
+/// size, and a frame's place in the ring is the count modulo `OUT_FRAMES`, a power of two.
 pub(super) static OUT_WRITE: AtomicU32 = AtomicU32::new(0); // DSP task, or task 1 without one
 /// `enter_work` also sets these two while BAT_ACTIVE is false, when the interrupt leaves them alone.
 pub(super) static OUT_READ: AtomicU32 = AtomicU32::new(0); // interrupt
@@ -99,6 +100,13 @@ pub(super) static UNDERRUNS: AtomicU32 = AtomicU32::new(0); // interrupt
 pub(super) static OUT_LAST: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2]; // interrupt
 pub(super) static OUT_FADE_IN: AtomicU32 = AtomicU32::new(0); // interrupt
 pub(super) static BACKLOG_DROPPED: AtomicU32 = AtomicU32::new(0); // DSP task
+/// For finding how large the rings have to be: how often the DSP task went this long
+/// (`rings::HOLD_UP_MS`) between two looks at the input ring, and the longest, in blocks. Each
+/// count includes the longer ones. A redraw with its copy is about 13 ms of such a gap. LOOKED_AT
+/// is the block count at the last look.
+pub(super) static HOLD_UPS: [AtomicU32; HOLD_UP_MS.len()] = [const { AtomicU32::new(0) }; HOLD_UP_MS.len()];
+pub(super) static HOLD_UP_MOST: AtomicU32 = AtomicU32::new(0);
+pub(super) static LOOKED_AT: AtomicU32 = AtomicU32::new(0);
 /// Peak magnitude of each of the 12 words of an input frame since the last
 /// redraw: the interrupt raises them, the drawing context reads and clears.
 pub(super) static WORD_PEAKS: [AtomicU32; 12] = [const { AtomicU32::new(0) }; 12];
@@ -162,9 +170,10 @@ pub(super) static ITCM_CHECKED_AT: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".noinit")]
 pub(super) static FRAME: Slot<[u16; stock::WIDTH * stock::HEIGHT]> = Slot(UnsafeCell::new(MaybeUninit::uninit()));
 
-/// The input ring: frames of the two inputs the app hears, from the interrupt.
+/// The output ring: frames of the app's output for the interrupt to play, each as
+/// `x8_patch::rings::pack` stores it. The input ring is `spare::IN_RING`.
 #[unsafe(link_section = ".dtcm")]
-pub(super) static IN_RING: Slot<[[i32; 2]; spare::IN_FRAMES as usize]> = Slot(UnsafeCell::new(MaybeUninit::uninit()));
+pub(super) static OUT_RING: Slot<[u32; OUT_FRAMES as usize]> = Slot(UnsafeCell::new(MaybeUninit::uninit()));
 
 pub(super) const DSP_STACK_BYTES: usize = 32 * 1024;
 #[repr(C, align(8))]

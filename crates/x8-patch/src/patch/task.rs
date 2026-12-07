@@ -2,8 +2,9 @@ use core::sync::atomic::{Ordering::Acquire, Ordering::Relaxed, Ordering::Release
 
 use bat_app::BatApp;
 use x8_patch::redraw::{draws, redraws_per_second};
+use x8_patch::rings::{IN_FRAMES, NEVER_SKIP_BELOW, OUT_FRAMES};
 
-use super::audio::{ANALYSIS_OFF_ABOVE, process_input, use_itcm_hook};
+use super::audio::{process_input, use_itcm_hook};
 use super::clock::run_clock;
 use super::itcm::itcm_still_ok;
 use super::keys::{apply_actions, apply_touches};
@@ -13,8 +14,8 @@ use super::screen::{draw_frame, hide_for_popup, render, show_frame, update_mix_s
 use super::state::{
     ACTIONS_READ, ACTIONS_WRITE, APP, BACKLOG_DROPPED, BAT_ACTIVE, BLOCKS, COPY_BLOCKS, COPY_PERMILLE, DRAW_BLOCKS,
     DRAW_PERMILLE, DSP_BLOCKS, DSP_PERMILLE, DSP_STACK, DSP_STACK_BYTES, IN_READ, IN_WRITE, LAST_RENDER, LOAD_SECOND,
-    LOAD_WINDOW_START, OUT_READ, OUT_WRITE, PLAYBACK, SESSION, SESSION_SEEN, TASK, TOUCH_DOWN, TOUCH_READ, TOUCH_WRITE,
-    TOUCHED_SINCE_RENDER, TRANSPORT_AT_REDRAW,
+    LOAD_WINDOW_START, LOOKED_AT, OUT_READ, OUT_WRITE, PLAYBACK, SESSION, SESSION_SEEN, TASK, TOUCH_DOWN, TOUCH_READ,
+    TOUCH_WRITE, TOUCHED_SINCE_RENDER, TRANSPORT_AT_REDRAW,
 };
 use super::{blocks_per_second, read_byte, spare, stock, system_state};
 
@@ -33,44 +34,32 @@ const PASS_BLOCKS: u32 = 1_440;
 /// pass. About 2,500 frames are waiting after the drawing, which a task with
 /// time to spare clears in under 10 ms.
 const CATCH_UP_BLOCKS: u32 = 480;
-/// Input left beyond this many frames (32 ms) after a pass can be dropped, in one
+/// Input left beyond this many frames (69 ms) after a pass can be dropped, in one
 /// jump, so the sound stays current. This is the last resort, for when even the
-/// listening mode alone cannot keep up. It is above ANALYSIS_OFF_ABOVE (5,120),
-/// so skipping the analysis gets the chance to catch up first, and 2,048 frames
-/// (10.7 ms) below the size of the input ring (8,192), so that the task's sleep
-/// does not fill the ring: the interrupt would then leave a hole for each block
-/// that does not fit, instead of this one jump.
-const BACKLOG_FRAMES: u32 = 6_144;
-/// Input is dropped only while the two rings together hold more than this many
-/// frames (75 ms), and only down to this many.
+/// listening mode alone cannot keep up. It is 2,048 frames (10.7 ms) below the size of
+/// the input ring (15,360), so that the task's sleep does not fill the ring: the
+/// interrupt would then leave a hole for each block that does not fit, instead of this
+/// one jump. `rings::skips_analysis` starts skipping well below it, so that gets the
+/// chance to catch up first.
+const BACKLOG_FRAMES: u32 = IN_FRAMES - 2_048;
+/// Input is dropped by that rule only while the two rings together hold more than this
+/// many frames (75 ms), and only down to this many.
 ///
-/// While the rings run, the frames they hold stay constant, normally at the 8,192
-/// the output ring is primed with. The output ring holds about that many while the
-/// task keeps up, so that total is the longest hold-up of the DSP task that the
-/// headphones survive. A recording task that holds the DSP task for 32 ms or more
-/// ends a pass with over BACKLOG_FRAMES waiting, even though the task can catch up.
-/// Dropping input then gains nothing, because the output ring is no fuller. It also
-/// lowers the total, and only an output underrun raises it again, so the headphones
-/// would run dry sooner at the next hold-up.
+/// While the rings run, the frames they hold stay constant, normally at the 12,288 the
+/// output ring is primed with. The output ring holds about that many while the task
+/// keeps up, so that total is the longest hold-up of the DSP task that the headphones
+/// survive. Dropping input after a long hold-up gains nothing while the task can still
+/// catch up, because the output ring is no fuller. It also lowers the total, and only an
+/// output underrun raises it again, so the headphones would run dry sooner at the next
+/// hold-up.
 ///
-/// The total rises above 8,192 only after the output has run dry, because input keeps
-/// arriving while the output waits to be primed: to 12,288 for a task running at twice
-/// real time, and towards 16,384 (the input ring's 8,192 plus the 8,192 the output is
-/// primed with) for a task barely keeping up. A task running at more than 1.33 times
-/// real time stays under this limit and drops nothing.
-///
-/// A total above the output ring's 15,360 frames would not fit once the task has caught
-/// up. This limit does not always catch it. If the output starts partway through a pass,
-/// the pass can end with fewer than BACKLOG_FRAMES waiting and a total of up to 17,407:
-/// 8,191 in the output ring before it starts, 1,024 in the chunk being processed and
-/// 8,192 in the input ring. So `process_input` leaves input in its ring while the output
-/// ring is full, and `drop_backlog` also drops whatever is above the size of the output
-/// ring, however little is waiting. The app is then told about the jump and fades it.
-///
-/// In a block-by-block model of the rings (random hold-ups with means of 4 to 32 ms,
-/// task speeds of 1.1 to 2 times real time), this rule gave the same underruns as
-/// never dropping, within 1 per minute. Dropping whenever input passed BACKLOG_FRAMES
-/// gave 10% more to 3 times as many.
+/// The total rises above 12,288 only after the output has run dry, because input keeps
+/// arriving while the output waits to be primed: to about 18,400 for a task running at
+/// twice real time. The output ring holds 16,384 frames, so not all of those would fit
+/// once the task has caught up. So `process_input` leaves input in its ring while the
+/// output ring is full, and `drop_backlog` also drops whatever is above the size of the
+/// output ring, however little is waiting. The app is then told about the jump and fades
+/// it. The headphones' lag is therefore 64 ms, or up to 85 ms after a dropout.
 const MOST_HELD_FRAMES: u32 = 14_336;
 const SLEEP_MS: u32 = 2;
 
@@ -129,7 +118,7 @@ fn drop_backlog(app: &mut BatApp<'static>) {
     } else {
         0
     };
-    let skip = above_limit.max(held.saturating_sub(spare::OUT_FRAMES)).min(waiting);
+    let skip = above_limit.max(held.saturating_sub(OUT_FRAMES)).min(waiting);
     if skip > 0 {
         IN_READ.store(read.wrapping_add(skip), Release);
         BACKLOG_DROPPED.store(BACKLOG_DROPPED.load(Relaxed).wrapping_add(skip), Relaxed);
@@ -163,7 +152,7 @@ fn render_due(now: u32, app: &BatApp<'static>) -> bool {
         return false;
     }
     let waiting = IN_WRITE.load(Acquire).wrapping_sub(IN_READ.load(Relaxed));
-    waiting <= ANALYSIS_OFF_ABOVE || since >= blocks_per_second() / 2
+    waiting <= NEVER_SKIP_BELOW || since >= blocks_per_second() / 2
 }
 
 /// At the start of each opening of the bat screen: empty the rings, from the
@@ -188,6 +177,7 @@ fn new_session(app: &mut BatApp<'static>) {
         ACTIONS_READ.store(ACTIONS_WRITE.load(Acquire), Release);
         TOUCH_READ.store(TOUCH_WRITE.load(Acquire), Release);
         TOUCH_DOWN.store(false, Relaxed);
+        LOOKED_AT.store(BLOCKS.load(Relaxed), Relaxed);
         app.input_lost(0);
         start_session(app);
     }

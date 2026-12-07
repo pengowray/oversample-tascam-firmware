@@ -2823,6 +2823,11 @@ impl<'a> BatApp<'a> {
         self.skip_analysis = skip;
     }
 
+    /// What [`set_skip_analysis`](Self::set_skip_analysis) was last given.
+    pub fn skips_analysis(&self) -> bool {
+        self.skip_analysis
+    }
+
     /// Chunks of 256 samples (1.33 ms at 192 kHz) that the host has chosen not to have
     /// analysed since the start. The chime test's stop to the analysis does not count.
     pub fn skipped_chunks(&self) -> u32 {

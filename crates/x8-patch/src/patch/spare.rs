@@ -1,3 +1,5 @@
+use x8_patch::rings::IN_FRAMES;
+
 pub const DISPLAY: usize = 0x87eb_0000; // 320 x 480 RGB565, 0x4b000 bytes
 /// The CPU test's logs, as text, waiting for a take's files to close (see `cpu_log`), in the
 /// 20 KB between the display buffer and the time expander's storage.
@@ -26,16 +28,13 @@ pub const TE_SAMPLES: usize = 96_000; // 0.5 s at 192 kHz
 /// one call to a function with no stack use, then moves it to DTCM, so nothing is
 /// stored here. The interrupt and the tasks run on one core, so cached rings need
 /// no maintenance.
-pub const OUT_RING: usize = 0x865e_2000; // [f32; 2] x OUT_FRAMES, left then right, 120 KB
+pub const IN_RING: usize = 0x865e_2000; // [i32; 2] x IN_FRAMES, the two inputs heard, 120 KB
 /// As many frames as fit in that range. Not a power of two, so an index into the ring
-/// comes from `%`, and the frame counts jump in the ring when they wrap; see
-/// `OUT_WRITE` in state.rs for what that does.
-pub const OUT_FRAMES: u32 = 15_360;
-const _: () = assert!(OUT_RING + OUT_FRAMES as usize * 8 == 0x8660_0000);
-// The audio hook reads 4 frames a block and relies on a block not crossing the end.
-const _: () = assert!(OUT_FRAMES.is_multiple_of(4));
-/// The input ring is `IN_RING`, in DTCM (see state.rs).
-pub const IN_FRAMES: u32 = 8_192;
+/// comes from `%`; see `IN_WRITE` in state.rs for what happens when the count wraps. The
+/// output ring was here until B308, with the input ring in DTCM.
+const _: () = assert!(IN_RING + IN_FRAMES as usize * 8 == 0x8660_0000);
+// The audio hook writes 4 frames a block and relies on a block not crossing the end.
+const _: () = assert!(IN_FRAMES.is_multiple_of(4));
 
 /// The snapshot of the last call (`bat_app::Snapshot`, 9,000 bytes), in the 9 KB between the
 /// time expander's storage and the patch stack. The app writes it once per marked call and the

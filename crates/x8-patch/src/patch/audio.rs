@@ -2,18 +2,17 @@ use core::ptr;
 use core::sync::atomic::{Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 
 use bat_app::BatApp;
+use x8_patch::rings::{IN_FRAMES, OUT_FRAMES, PRIME_FRAMES, hold_up_steps, pack, skips_analysis, unpack};
 
 use super::state::{
     AUDIO_INSTALLED, AUDIO_SLOT_UNEXPECTED, AUDIO_STATE, BAT_ACTIVE, BLOCKS, BLOCKS_AT_SECOND, CYCLE_COUNTER_ON,
-    CYCLES_AT_SECOND, CYCLES_PER_S, DEBUG_SHOWN, HEAR_MIX, HEARD_WORDS, HOOK_CYCLES, HOOK_CYCLES_PER_S, HOOK_IN_ITCM,
-    IN_DROPPED, IN_DROPPED_SEEN, IN_HOLE_AT, IN_READ, IN_RING, IN_WAITING_MOST, IN_WRITE, NO_INPUT_WORDS, OUT_FADE_IN,
-    OUT_LAST, OUT_READ, OUT_WRITE, PRIMED, SOURCE_PEAK, STOCK_CYCLES, STOCK_CYCLES_PER_S, UNDERRUNS, WORD_PEAKS,
+    CYCLES_AT_SECOND, CYCLES_PER_S, DEBUG_SHOWN, HEAR_MIX, HEARD_WORDS, HOLD_UP_MOST, HOLD_UPS, HOOK_CYCLES,
+    HOOK_CYCLES_PER_S, HOOK_IN_ITCM, IN_DROPPED, IN_DROPPED_SEEN, IN_HOLE_AT, IN_READ, IN_WAITING_MOST, IN_WRITE,
+    LOOKED_AT, NO_INPUT_WORDS, OUT_FADE_IN, OUT_LAST, OUT_READ, OUT_RING, OUT_WRITE, PRIMED, SOURCE_PEAK, STOCK_CYCLES,
+    STOCK_CYCLES_PER_S, UNDERRUNS, WORD_PEAKS,
 };
 use super::{Handler, blocks_per_second, rate_class, spare, stock};
 
-/// Output frames buffered before the headphones start playing the bat app's
-/// output (43 ms at 192 kHz), so the DSP task's passes do not run dry.
-pub(super) const PRIME_FRAMES: u32 = 8_192;
 /// When the output ring runs dry there are no frames left to fade, so each ear
 /// falls away from its last sample by this factor per frame: 60 dB in 95 frames
 /// (0.5 ms at 192 kHz). A step to zero would be a click on top of the gap.
@@ -23,29 +22,9 @@ const RESUME_FADE_FRAMES: u32 = 64;
 
 const CHUNK: usize = 1_024;
 
-/// Input waiting above this many frames (26.7 ms) makes the app skip its
-/// analysis, which is most of its work, until the waiting input falls below
-/// ANALYSIS_ON_BELOW. The headphones then stay continuous, at the cost of grey
-/// columns on the waterfall.
-///
-/// While recording, the drawing part of a frame takes about 13 ms of wall time (an
-/// estimate from B231's figures; see `dsp_task`), in which about 2,500 frames
-/// arrive, so a task that is keeping up sees about that many waiting after each
-/// frame's drawing. This level leaves room for about another 14 ms on top, for the
-/// recording tasks, which run first, before any gap appears on the waterfall. It
-/// also leaves 3,072 frames (16 ms) before the input ring is full, and at the usual
-/// 8,192 frames in the two rings together, 16 ms before the headphones run out.
-pub(super) const ANALYSIS_OFF_ABOVE: u32 = 5_120;
-/// Far enough below the level above that one episode is not followed at once by
-/// another. Each restart of the analysis costs a window of 512 samples with no
-/// column. Going from 5,120 to 2,048 misses about 16 ms of sound, or two display
-/// columns.
-const ANALYSIS_ON_BELOW: u32 = 2_048;
-
 /// Gain on the app's output before the stock headphone gain (+18 dB), with a
-/// ceiling of -6 dBFS: bat calls are often 40 to 60 dB below full scale.
+/// ceiling of -6 dBFS (`rings::OUTPUT_CEILING`): bat calls are often 40 to 60 dB below full scale.
 pub(super) const OUTPUT_GAIN: f32 = 8.0;
-const OUTPUT_CEILING: f32 = 0.5;
 
 const SCALE: f32 = 1.0 / 2_147_483_648.0;
 
@@ -91,6 +70,33 @@ pub(super) fn use_itcm_hook(itcm: bool) {
     unsafe { ptr::write_volatile(stock::AUDIO_CALLBACK_SLOT, hook as usize) };
 }
 
+/// Put frames of the app's output in the output ring, after the `write` frames written so far.
+/// The caller has checked that they fit. Only the context running the app moves OUT_WRITE.
+#[inline(always)]
+pub(super) fn queue_output(write: u32, left: &[f32], right: &[f32]) {
+    let ring = OUT_RING.0.get().cast::<u32>();
+    for (i, (&l, &r)) in left.iter().zip(right).enumerate() {
+        let at = write.wrapping_add(i as u32) % OUT_FRAMES;
+        // SAFETY: inside the output ring.
+        unsafe { ptr::write_volatile(ring.add(at as usize), pack(l * OUTPUT_GAIN, r * OUTPUT_GAIN)) };
+    }
+    // Every frame is written before the interrupt can read it.
+    OUT_WRITE.store(write.wrapping_add(left.len() as u32), Release);
+}
+
+/// Count the time since the last look at the input ring, if it was a long one (see `HOLD_UPS`).
+#[inline(always)]
+fn count_hold_up() {
+    let now = BLOCKS.load(Relaxed);
+    let gap = now.wrapping_sub(LOOKED_AT.swap(now, Relaxed));
+    if gap > HOLD_UP_MOST.load(Relaxed) {
+        HOLD_UP_MOST.store(gap, Relaxed);
+    }
+    for count in &HOLD_UPS[..hold_up_steps(gap, blocks_per_second())] {
+        count.store(count.load(Relaxed).wrapping_add(1), Relaxed);
+    }
+}
+
 /// Process up to `budget` frames from the input ring, stopping after
 /// `time_blocks` audio blocks of wall time, and queue the output. Returns the
 /// frames processed. Not inlined, so x8patch.ld can put it in ITCM.
@@ -101,8 +107,7 @@ pub(super) fn process_input(app: &mut BatApp<'static>, budget: u32, time_blocks:
     let mut second = [0.0f32; CHUNK];
     let mut left = [0.0f32; CHUNK];
     let mut right = [0.0f32; CHUNK];
-    let ring = IN_RING.0.get().cast::<[i32; 2]>();
-    let out = spare::OUT_RING as *mut f32;
+    let ring = spare::IN_RING as *const [i32; 2];
     let mut done = 0;
     while done < budget && BLOCKS.load(Relaxed).wrapping_sub(start) < time_blocks {
         let read = IN_READ.load(Relaxed);
@@ -110,11 +115,11 @@ pub(super) fn process_input(app: &mut BatApp<'static>, budget: u32, time_blocks:
         if available > IN_WAITING_MOST.load(Relaxed) {
             IN_WAITING_MOST.store(available, Relaxed);
         }
-        if available > ANALYSIS_OFF_ABOVE {
-            app.set_skip_analysis(true);
-        } else if available < ANALYSIS_ON_BELOW {
-            app.set_skip_analysis(false);
-        }
+        count_hold_up();
+        // While muted the output is silence, so running dry is not heard.
+        let silent = app.muted_for_take() || app.speaker_muted() || !PRIMED.load(Relaxed);
+        let queued = OUT_WRITE.load(Relaxed).wrapping_sub(OUT_READ.load(Acquire));
+        app.set_skip_analysis(skips_analysis(app.skips_analysis(), available, (!silent).then_some(queued)));
         let mut n = available.min(CHUNK as u32).min(budget - done) as usize;
         // Frames that did not fit left a jump in the ring. Read up to it, then
         // tell the app. Until then, no analysis: only the latest jump's place is
@@ -138,12 +143,12 @@ pub(super) fn process_input(app: &mut BatApp<'static>, budget: u32, time_blocks:
         // more room, so these frames still fit when the app has processed them.
         let write = OUT_WRITE.load(Relaxed);
         let used = write.wrapping_sub(OUT_READ.load(Acquire));
-        n = n.min(spare::OUT_FRAMES.saturating_sub(used) as usize);
+        n = n.min(OUT_FRAMES.saturating_sub(used) as usize);
         if n == 0 {
             break;
         }
         for i in 0..n {
-            let at = read.wrapping_add(i as u32) % spare::IN_FRAMES;
+            let at = read.wrapping_add(i as u32) % IN_FRAMES;
             // SAFETY: inside the input ring.
             let [a, b] = unsafe { ptr::read_volatile(ring.add(at as usize)) };
             first[i] = a as f32 * SCALE;
@@ -154,20 +159,7 @@ pub(super) fn process_input(app: &mut BatApp<'static>, budget: u32, time_blocks:
             app.add_test_calls(&mut first[..n], &mut second[..n]);
         }
         app.process(&first[..n], &second[..n], &mut left[..n], &mut right[..n]);
-        let mut at = (write % spare::OUT_FRAMES) as usize;
-        for (&l, &r) in left[..n].iter().zip(&right[..n]) {
-            // SAFETY: `at` is below OUT_FRAMES, so both samples are inside the output ring.
-            unsafe {
-                ptr::write_volatile(out.add(2 * at), l);
-                ptr::write_volatile(out.add(2 * at + 1), r);
-            }
-            at += 1;
-            if at == spare::OUT_FRAMES as usize {
-                at = 0;
-            }
-        }
-        // Both samples of every frame are written before the interrupt can read them.
-        OUT_WRITE.store(write.wrapping_add(n as u32), Release);
+        queue_output(write, &left[..n], &right[..n]);
         done += n as u32;
     }
     done
@@ -266,8 +258,10 @@ unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) ->
     let (first_word, second_word) = ((words & 0xff) as usize, (words >> 8 & 0xff) as usize);
     let no_input = words == NO_INPUT_WORDS;
     let write = IN_WRITE.load(Relaxed);
-    if spare::IN_FRAMES - write.wrapping_sub(IN_READ.load(Acquire)) >= 4 {
-        let ring = IN_RING.0.get().cast::<[i32; 2]>();
+    if IN_FRAMES - write.wrapping_sub(IN_READ.load(Acquire)) >= 4 {
+        // One modulo per block. IN_WRITE is always a multiple of 4, and so is IN_FRAMES, so the
+        // block's 4 frames never cross the end of the ring.
+        let to = (spare::IN_RING as *mut [i32; 2]).wrapping_add((write % IN_FRAMES) as usize);
         for k in 0..4 {
             let gain = if k == 0 { frame0_gain } else { stock_gain };
             // SAFETY: words of this frame in the input and output blocks, and
@@ -288,7 +282,7 @@ unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) ->
                     let peak = pair[0].unsigned_abs().max(pair[1].unsigned_abs());
                     SOURCE_PEAK.store(SOURCE_PEAK.load(Relaxed).max(peak), Relaxed);
                 }
-                ptr::write_volatile(ring.add((write.wrapping_add(k as u32) % spare::IN_FRAMES) as usize), pair);
+                ptr::write_volatile(to.add(k), pair);
             }
         }
         IN_WRITE.store(write.wrapping_add(4), Release);
@@ -311,18 +305,17 @@ unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) ->
     }
     PRIMED.store(primed, Relaxed);
     let gain = stock_gain * 2_147_483_647.0;
-    let ring = spare::OUT_RING as *const f32;
+    let ring = OUT_RING.0.get().cast::<u32>();
     let mut left = f32::from_bits(OUT_LAST[0].load(Relaxed));
     let mut right = f32::from_bits(OUT_LAST[1].load(Relaxed));
     // One modulo per block. OUT_READ is always a multiple of 4: this interrupt moves it in
     // steps of 4, and `enter_work` rounds it down. OUT_FRAMES is a multiple of 4 too, so the
     // block's 4 frames never cross the end of the ring.
-    let at = (read % spare::OUT_FRAMES) as usize;
+    let at = (read % OUT_FRAMES) as usize;
     for k in 0..4 {
         if primed {
-            // SAFETY: `at + k` is below OUT_FRAMES, so both samples are inside the output ring.
-            (left, right) =
-                unsafe { (ptr::read_volatile(ring.add(2 * (at + k))), ptr::read_volatile(ring.add(2 * (at + k) + 1))) };
+            // SAFETY: `at + k` is below OUT_FRAMES, so the frame is inside the output ring.
+            (left, right) = unpack(unsafe { ptr::read_volatile(ring.add(at + k)) });
             if fade_in > 0 {
                 fade_in -= 1;
                 let share = (RESUME_FADE_FRAMES - fade_in) as f32 / RESUME_FADE_FRAMES as f32;
@@ -333,7 +326,7 @@ unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) ->
             left *= DRY_DECAY;
             right *= DRY_DECAY;
         }
-        let word = |y: f32| ((y * OUTPUT_GAIN).clamp(-OUTPUT_CEILING, OUTPUT_CEILING) * gain) as i32;
+        let word = |y: f32| (y * gain) as i32;
         // SAFETY: the words of this frame in the output block.
         unsafe {
             ptr::write_volatile(output.add(2 * k), word(left));
