@@ -2394,9 +2394,30 @@ screen open only after the ITCM check has failed, and the headphones are then si
 | 5:40 to 10:30 | The same steps as when B306 froze: `X8 screen` opened for 27 s, then closed for 8 s, 8 times |
 | 10:30 to about 22 | The waterfall stream on, and two overlapping picture requests at a time: 1,410 requests, 10,580 picture packets |
 
-No columns were skipped (`BACKLOG_DROPPED` stayed 0). Afterwards the DSP task had used 21,212 of its 32,768 bytes of stack and task 1
-1,256 of 6,144. So the freeze is rare, and how to cause it is not known. The next thing to try is 6 tracks plus MIX, which is also when
-the grey columns were seen.
+Afterwards the DSP task had used 21,212 of its 32,768 bytes of stack and task 1 had used 1,256 of 6,144. `BACKLOG_DROPPED` stayed 0, but
+it does not count skipped analysis, so how many grey columns this take had is not known. The app's `skipped_chunks` counts them.
+
+**6 tracks plus MIX (2026-12-07).** Take `261207_0190`, 20:12 long, in COMB with `Playing`, did not crash either. For the first 12 min
+it alternated 30 s without pictures and 30 s with pictures back to back. After that it had two overlapping picture requests at a time.
+In all there were 1,758 requests and 13,544 picture packets. The recorder's buffer held at most 400,896 of 1,585,152 frames, and its error number
+stayed 0. The WAV files have not been checked.
+
+**The pictures are not the main cause of the grey columns.** The rates in that take are about the same without them. The probable cause
+is the load of recording 6 tracks plus MIX: the input lost did not rise in the first 5 min of `261207_0189`, which had 2 tracks.
+
+| Load | Analysis skipped (share of the time) | Input lost | Headphone dropouts |
+|---|---|---|---|
+| No pictures | 2.4% (62 s measured) | 0.14 s in 375 s | 9 in 375 s |
+| Pictures back to back | 2.9% (94 s measured) | 0.12 s in 374 s | 8 in 374 s |
+| Two overlapping requests | 2.8% (419 s measured) | 0.13 s in 419 s | 11 in 419 s |
+
+- The skipped share is `skipped_chunks` times 256 frames, so it is an upper limit. It was read only from 10:05 on, which is why its
+  periods are shorter. The address in B307 is 0x2001C700 (`APP` plus 0x9D00).
+- The input ring was full (8,192 frames waiting) at some time before 10:05, which is the most `IN_WAITING_MOST` can show.
+- The lost input and the dropouts are in the bat app: its waterfall, its call detection and the headphones.
+- Not measured: the same take with fewer tracks, with no MIX file, with the headphones muted, or with Bluetooth off.
+
+So the freeze is rare, and how to cause it is not known. B307 stays on the unit to catch it.
 
 ## Step 74 test file: the phone's headphone choice is for one take (installed 2026-12-07; froze once during a take)
 
@@ -2449,7 +2470,8 @@ Both need `Remote code` on and the link unlocked with the code. The messages are
 - The pictures were right on BAT DETECTOR, on MANUAL's HOME and MIXER pages and with MASTER's panel open. A moving waterfall has
   steps in it, because the parts of a picture are read at different moments.
 - Taps landed in the right place on BAT DETECTOR (FD) and on MANUAL (MIXER, MASTER, REC READY).
-- The waterfall had grey columns (time not analysed) during the take with pictures. Whether the pictures cause them is not known.
+- The waterfall had grey columns (time not analysed) during the take with pictures. Step 75 measured them: they are
+  about as common without pictures, so the probable cause is recording 6 tracks plus MIX.
 - Not checked: touches by hand, drags and long presses, the launcher, and the sound. The files of the take with pictures (`261207_0186`)
   have no faults (see [Lost audio in takes with many tracks](#lost-audio-in-takes-with-many-tracks-2026-12-07)).
 
