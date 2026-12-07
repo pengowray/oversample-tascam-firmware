@@ -813,3 +813,43 @@ fn a_link_clock_command_and_mode_need_no_switch() {
     assert_eq!(app.mode(), crate::Mode::Fd);
     assert_eq!(app.remote_report(), (Some(RemoteResult::ModeSet(crate::Mode::Fd)), before.wrapping_add(1)));
 }
+
+/// While MANUAL's mix is muted (stopped with REC PAUSE on), the app is idle and `process` does
+/// nothing with the input. A command over Bluetooth is still carried out, and the phone's time is
+/// not moved by the time the app was idle before the command.
+#[test]
+fn a_link_command_is_carried_out_while_the_mix_is_muted() {
+    use chime::format::{REMOTE_ACCURATE, RemoteMessage, TimeMessage};
+    let mut storage = vec![0.0f32; SECOND];
+    let mut buffers = Box::new(Buffers::new());
+    let mut app = BatApp::new(FS, &mut storage, &mut buffers);
+    app.set_remote_available(true);
+    app.set_mix_available(true);
+    app.set_feed(crate::Feed::Mix);
+    app.set_mix_silence(Some(crate::MixSilence::RecPause));
+    let message = |command: u8, argument: u8| TimeMessage {
+        unix_time: UNIX,
+        timezone_minutes: 0,
+        location: None,
+        deployment_id: Some(
+            RemoteMessage { version: REMOTE_ACCURATE, command: command << 4 | argument, argument: 0 }.deployment_id(),
+        ),
+    };
+    let ten_seconds = vec![0.0f32; 10 * SECOND];
+    run(&mut app, &ten_seconds);
+    assert!(app.idle());
+
+    app.phone_message(&message(3, 0));
+    let time = app.take_phone_time().expect("the phone's time");
+    assert!(time.set_clock);
+    assert_eq!(time.local_ms, UNIX as i64 * 1000);
+    app.set_clock_state(crate::ClockState::Set(UNIX as i64));
+    assert_eq!(app.remote_report(), (Some(RemoteResult::ClockSet), 1));
+
+    // The result is shown for a few seconds, then the app is idle again.
+    run(&mut app, &ten_seconds);
+    assert!(app.idle());
+    app.phone_message(&message(4, 3));
+    assert_eq!(app.mode(), crate::Mode::Fd);
+    assert_eq!(app.remote_report(), (Some(RemoteResult::ModeSet(crate::Mode::Fd)), 2));
+}

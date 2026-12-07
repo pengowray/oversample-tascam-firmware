@@ -1307,7 +1307,20 @@ impl<'a> BatApp<'a> {
     /// sent one, its location. It is carried out as a command heard in a chime is, without the
     /// remote code.
     pub fn phone_message(&mut self, message: &TimeMessage) {
+        // While idle, `process` neither counts samples nor carries out commands. Count the idle
+        // frames first, because the message's time is the time at the current sample, and the
+        // host sets its clock from it. Then carry the command out here.
+        self.count_idle_frames();
         self.remote.link_message(message, self.samples);
+        self.collect_phone_readings();
+    }
+
+    /// Count the frames passed while [`idle`](Self::idle) as lost input.
+    fn count_idle_frames(&mut self) {
+        if self.idle_frames > 0 {
+            let frames = core::mem::take(&mut self.idle_frames);
+            self.input_lost(frames);
+        }
     }
 
     /// The latest command result, and a count of results that wraps at 256, for a host that
@@ -2640,10 +2653,7 @@ impl<'a> BatApp<'a> {
             self.idle_frames = self.idle_frames.saturating_add(n as u32);
             return;
         }
-        if self.idle_frames > 0 {
-            let frames = core::mem::take(&mut self.idle_frames);
-            self.input_lost(frames);
-        }
+        self.count_idle_frames();
         let slowing = self.playback_slowing() as usize;
         let mut start = 0;
         while start < n {

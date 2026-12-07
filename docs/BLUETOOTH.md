@@ -202,6 +202,10 @@ results changes. Starting a take can need 5 s.
 The time is used as a chime's time is: it sets the clock for a set-clock command, or for any
 command while `Set clock from all chimes` is on, and goes into the take's metadata.
 
+From B298 to B301, listening mode and set-clock commands have no result while MANUAL's mix is muted (stopped, with REC
+PAUSE on and `Listen to` on the mix). They are carried out when the app next processes input, and the clock is
+then set wrong. B302 fixes both.
+
 ### 0x4242, set: location
 
 | Offset | Bytes | Content |

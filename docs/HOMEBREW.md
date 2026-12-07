@@ -2363,11 +2363,36 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 69 test file: lowest tuning, and PLAY from the phone (built 2026-12-07, not yet installed)
+## Step 70 test file: phone commands while the mix is muted (built 2026-12-07, not yet installed)
+
+`work/patch77/#PortaX8_0302.203` (B302, SHA-256 `32a32aed…29b1fe7b`). This file is B301 (Step 69) plus one fix. All the
+checks in `tools/x8patch.py` pass, and two builds give the same file. **Not tested on the unit.**
+
+- **The fault.** With `Listen to` on MANUAL's mix and REC PAUSE on, the mix is muted while the recorder is stopped, and the
+  app stops processing its input. Over Bluetooth, a listening mode or set-clock command then had no result until
+  processing started again. The app's sample count also jumped by the length of the silence at that point, so the
+  phone's time was wrong by as much: on the unit, a set-clock command left the X8's clock 4 min 16 s ahead. B298 to
+  B301 have the fault. Commands heard as chimes do not, since a muted mix has no chimes to hear.
+- **The fix.** `BatApp::phone_message` counts the silent frames first, then carries the command out, without waiting
+  for input.
+
+**Memory.** Patch region free: 832 bytes. DTCM free: 1,924 bytes. ITCM free: 6,592 bytes.
+
+**What to check.** REC PAUSE on, `Listen to` on the mix, BAT DETECTOR open and stopped for a minute:
+
+1. **Listening mode** from the phone page, each mode in turn: each changes within a second or two.
+2. **Set X8 clock**, after another minute: does the page show `X8 clock set.`, and is the X8's clock right?
+
+## Step 69 test file: lowest tuning, and PLAY from the phone (installed 2026-12-07)
 
 `work/patch76/#PortaX8_0301.203` (B301, SHA-256 `05a19f64…af8b4efa`). This file is B300 (Step 68) plus the changes
 below; the checks of Steps 50 to 68 still apply. All the checks in `tools/x8patch.py` pass, and two builds give the
-same file. **Not tested on the unit.**
+same file.
+
+**On the unit (2026-12-07, from the phone page in Chrome on Linux).** These work: opening BAT DETECTOR from the LAUNCHER
+and from MANUAL, opening MANUAL from BAT DETECTOR, PLAY from BAT DETECTOR (MANUAL opens and its file plays; PLAY again
+pauses it), and starting and stopping a take. Listening mode and set-clock commands fail while the mix is muted, which
+B302 fixes (Step 70). Not checked: the lowest tunings, and checks 5 and 6 below.
 
 - **Lowest tuning.** HET, and COMB's lowest tuning, go down to `Lowest bat call` (14, 16, 18, 20 or 25 kHz) in place of
   a fixed 15 kHz. Raising `Lowest bat call` moves a lower tuning up to it.
