@@ -4529,6 +4529,27 @@ DUAL REC is 1 for both MP3 and FLOAT. In the two POCKET STUDIO takes, EQ bands t
 defaults. ASMR, MUSIC and VOICE have no take yet. No code or take shows a use for 0x0B, 0x0F, 0x31, 0x33 or a mixer
 channel's byte + 2.
 
+**LEVEL in dB.** A track's level and the master level are steps, looked up in a table of 128 linear gains at ITCM 0x2B69C
+(file offset 0x2B29C of `work/ram/itcm-00000400.bin`):
+
+| Steps | Gain |
+|---|---|
+| 0 | Silent |
+| 1 to 10 | -96 to -60 dB, 4 dB a step |
+| 10 to 23 | -60 to -34 dB, 2 dB a step |
+| 23 to 27 | -34 to -30 dB, 1 dB a step |
+| 27 to 81 | -30 to -3 dB, 0.5 dB a step |
+| 81 to 96 | -3 to 0 dB, 0.2 dB a step |
+| 96 to 98 | 0 dB |
+| 98 to 113 | 0 to +3 dB, 0.2 dB a step |
+| 113 to 127 | +3 to +10 dB, 0.5 dB a step |
+
+Checked by fitting `_MIX.wav` to the track files in eight MANUAL takes from February and April 2026. In all eight, a track's
+gain in the mix is its level plus the master level from this table, within 0.05 dB: tracks at 57, 97, 98, 99 and 101,
+master at 97 and 100. One track that was nearly silent (-81 dBFS RMS) could not be measured. The pan keeps the power
+equal: at centre each side is 3.01 dB lower, and at L20 or R20 the other side is silent. In `261107_0102` (master at 113)
+the tracks do not add up to the mix, for a reason not found, so the table is not checked above step 101.
+
 The EQ's three tables were read from the unpacked ITCM image (`work/ram/itcm-00000400.bin`). `FUN_00029998(track,
 band, kind, value)` looks the value up and `FUN_00025120` makes the band's filter from frequency, gain and Q. Which
 filter shape each band has (shelf or peak) was not read. The 12 bytes at 0x100 were first taken for reverb; their
