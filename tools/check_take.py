@@ -10,6 +10,10 @@ Give it every file of one take. It checks:
 - that no stretch is the same as the audio 1,585,152 frames later, which is what the recorder's ring
   leaves in a file when it is overwritten before it has been written (docs/HOMEBREW.md, "Lost audio in
   takes with many tracks"). The length is for 192 kHz;
+- with a file whose name ends in MIX and the tracks' files, all 32-bit float, that the MIX is the tracks
+  added up, in every half second. The X8 makes it from the same frames, so audio that one file has lost
+  shows here. It can't show a loss at the same moment in every file. Faders and pans must not move during
+  the take;
 - with --tones, that the phase of each steady tone played near the mics has no jump. Lost or repeated
   frames move the phase of both tones at the same moment. Use two tones that are not multiples of each
   other, loud enough to stand well above the rest. Keep the speaker and the mics still.
@@ -33,6 +37,11 @@ WINDOW_S = 0.01
 JUMP_RADIANS = 0.35
 # A tone must be this far above the level beside it in frequency.
 TONE_DB = 20
+MIX_WINDOW_FRAMES = 96_000
+# The MIX can be this many frames earlier or later than the tracks. B305 takes: 1 later.
+MIX_DELAY_FRAMES = 64
+# How far below the MIX the part of it that the tracks don't explain must be. B305 takes: -147 dB.
+MIX_DB = -100
 
 
 def open_wav(path):
@@ -151,6 +160,59 @@ def jumps(data, width, rate, channel, freq):
     return [first for first, _ in times]
 
 
+def mix_fit(tracks, mix, start, delay, gains=None):
+    """The gains that fit the MIX best, and how far below the MIX the rest is, in dB (None: MIX is silent)."""
+    x = np.hstack([np.asarray(t[start : start + MIX_WINDOW_FRAMES], np.float64) for t in tracks])
+    y = np.asarray(mix[start + delay : start + delay + MIX_WINDOW_FRAMES], np.float64)
+    power = (y**2).sum()
+    if power == 0:
+        return gains, None
+    if gains is None:
+        gains = np.linalg.lstsq(x, y, rcond=None)[0]
+    return gains, 10 * np.log10(((y - x @ gains) ** 2).sum() / power + 1e-30)
+
+
+def check_mix(paths):
+    """Compare the MIX with the tracks. None when the files are not such a set."""
+    mixes = [p for p in paths if p.upper().endswith("_MIX.WAV")]
+    if len(mixes) != 1 or len(paths) < 2:
+        return None
+    opened = {p: open_wav(p) for p in paths}
+    if any(data.dtype != np.dtype("<f4") for data, *_ in opened.values()):
+        print("MIX: not compared with the tracks, which needs 32-bit float files")
+        return False
+    mix, rate = opened[mixes[0]][:2]
+    tracks = [opened[p][0] for p in paths if p != mixes[0]]
+    frames = min(map(len, [mix] + tracks))
+    starts = range(MIX_DELAY_FRAMES, frames - MIX_WINDOW_FRAMES - MIX_DELAY_FRAMES, MIX_WINDOW_FRAMES)
+    if len(starts) < 2:
+        print("MIX: not compared with the tracks, the take is too short")
+        return False
+    # The delay and gains come from one place and are then used for the whole take, so a file that is
+    # shifted from some moment on does not fit.
+    fits = []
+    for delay in range(-MIX_DELAY_FRAMES, MIX_DELAY_FRAMES + 1):
+        gains, db = mix_fit(tracks, mix, starts[0], delay)
+        if db is not None:
+            fits.append((db, delay, gains))
+    if not fits:
+        print("MIX: not compared with the tracks, its start is silent")
+        return False
+    _, delay, gains = min(fits, key=lambda fit: fit[0])
+    worst, bad = -np.inf, []
+    for start in starts:
+        db = mix_fit(tracks, mix, start, delay, gains)[1]
+        if db is not None:
+            worst = max(worst, db)
+            if db > MIX_DB:
+                bad.append(start / rate)
+    if bad:
+        print(f"MIX DIFFERS from the tracks in {len(bad)} of {len(starts)} half seconds, first at {bad[0]:.1f} s")
+        return False
+    print(f"MIX: the same as the tracks added up, all through (the difference is at most {worst:.0f} dB)")
+    return True
+
+
 def check(paths, tones):
     """Print what was found, and return whether every check ran and found nothing."""
     good = True
@@ -189,6 +251,8 @@ def check(paths, tones):
         good = False
     elif len(lengths) > 1:
         print("All files have the same number of frames.")
+    if check_mix(paths) is False:
+        good = False
     return good
 
 
@@ -226,6 +290,27 @@ def self_test():
             with contextlib.redirect_stdout(out):
                 result = check([path], tones)
             assert result == expected and (text is None or text in out.getvalue()), f"{name}:\n{out.getvalue()}"
+            print(f"{name}: ok")
+
+        def write(name, audio):
+            path = os.path.join(folder, name)
+            body = audio.astype("<f4").tobytes()
+            with open(path, "wb") as f:
+                f.write(struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(body), b"WAVE", b"fmt ", 16, 3, 2, rate,
+                                    rate * 8, 8, 32, b"data", len(body)))
+                f.write(body)
+            return path
+
+        a, b = rng.normal(0, 0.01, (n, 2)).astype("<f4"), rng.normal(0, 0.01, (n, 2)).astype("<f4")
+        mix = np.roll(0.3 * a + 1.7 * b, 1, axis=0)
+        lost = np.concatenate([b[: 9 * rate], b[9 * rate + 4 :], b[:4]])
+        for name, second, expected, text in (("MIX, clean", b, True, "MIX: the same"),
+                                             ("MIX, 4 frames lost in one file", lost, False, "MIX DIFFERS")):
+            paths = [write("t_1-2.wav", a), write("t_3-4.wav", second), write("t_MIX.wav", mix)]
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                result = check(paths, ())
+            assert result == expected and text in out.getvalue(), f"{name}:\n{out.getvalue()}"
             print(f"{name}: ok")
 
 
