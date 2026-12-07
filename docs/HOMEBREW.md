@@ -2363,7 +2363,23 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 71 test file: settings and the CPU test over Bluetooth, and the new COMB (built 2026-12-07, not installed)
+## Step 72 test file: whole CPU test logs, and Older COMB (built 2026-12-07, not installed)
+
+`work/patch79/#PortaX8_0304.203` (B304, SHA-256 `46cfdbbb…2986d945`). This file is B303 (Step 71) plus the changes below, and
+replaces it. All the checks in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder.
+
+- **The latest CPU test log is always whole.** The logs wait in a 16 KB buffer until a take ends. In B303 a log that did not fit
+  after the ones waiting was cut short, or empty. Now it replaces them when less than 11 KB is free. The longest log is shorter
+  than that.
+- **A test is reported to the phone as ended only once its log can be read.**
+- **The packet for a memory read is in DTCM**, and not on task 1's stack.
+- **`Tune COMB with the wheel` is called `Older COMB (3 frequencies)`.**
+
+**Memory.** Patch region free: 3,400 bytes. DTCM free: 1,320 bytes. ITCM free: 6,592 bytes.
+
+**What to check.** Everything in Step 71's list.
+
+## Step 71 test file: settings and the CPU test over Bluetooth, and the new COMB (built 2026-12-07, never installed: superseded by B304)
 
 `work/patch78/#PortaX8_0303.203` (B303, SHA-256 `043ec242…09f97f8d`). This file is B302 (Step 70) plus the changes below. All
 the checks in `tools/x8patch.py` pass, and two builds give the same file.
