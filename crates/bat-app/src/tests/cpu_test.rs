@@ -449,3 +449,32 @@ fn the_longest_log_fits_the_hosts_buffer() {
     assert!(log.ends_with("\n\n"), "not cut short");
     std::println!("{log}");
 }
+
+#[test]
+fn a_phone_starts_and_stops_it() {
+    let mut storage = vec![0.0f32; SECOND];
+    let mut buffers = Box::new(Buffers::new());
+    let mut app = app_with_storage(&mut storage, &mut buffers);
+    two_inputs(&mut app);
+    app.set_remote_available(true);
+    app.set_recorder(Recorder::Standby, 0);
+    let mut figures = HostFigures::default();
+    assert_eq!(app.cpu_test_progress(), None);
+    // Without the take: one pass.
+    app.cpu_test_from_link(true, false, false);
+    assert!(app.cpu_test_running() && !app.test_calls_on());
+    let rows = app.cpu_test_rows().len() as u8;
+    run(&mut app, ROW_SECONDS + 1, &mut figures, 50, 0);
+    assert_eq!(app.cpu_test_progress(), Some((1, rows)));
+    // A second start changes nothing.
+    app.cpu_test_from_link(true, true, true);
+    assert_eq!(app.cpu_test_progress(), Some((1, rows)));
+    assert!(!app.test_calls_on());
+    app.cpu_test_from_link(false, false, false);
+    assert_eq!(app.cpu_test_progress(), None);
+    assert!(the_log(&mut app).contains("HET"));
+    // With the take: two passes.
+    app.cpu_test_from_link(true, true, true);
+    assert_eq!(app.cpu_test_progress(), Some((0, 2 * rows)));
+    assert!(app.test_calls_on());
+}

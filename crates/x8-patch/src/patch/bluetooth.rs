@@ -9,17 +9,18 @@
 //! check made from the remote code, and `bluetooth_connect_hook` locks it again for each new
 //! connection.
 
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
-    COMMAND, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, PACKET_BYTES, SCREEN, SET, SETTINGS_CLASS,
-    STATUS, STREAM, UNLOCK, gate, presses_play,
+    COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, READ,
+    SCREEN, SET, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, UNLOCK, gate, presses_play,
 };
+use x8_patch::link_read::{MOST_BYTES, allowed};
 use x8_patch::phone_stream::{JOINED, ROWS, join};
 
 use super::state::{BAT_ACTIVE, BLOCKS, LAUNCHING, PLAYBACK};
-use super::{Slot, blocks_per_second, patch_build, stock};
+use super::{Slot, blocks_per_second, patch_build, spare, stock};
 
 /// The kind of a packet from the X8.
 const FROM_X8: u8 = 0x20;
@@ -123,9 +124,28 @@ static DETECTION_WAITING: AtomicBool = AtomicBool::new(false);
 /// The start of the last detection queued, so each is sent once.
 static LAST_CALL: AtomicU32 = AtomicU32::new(0);
 
-/// The class of packets with a payload, and the waterfall's command in it.
+// A settings message for the app: 1 for a get, or 2, the setting's number and its value in 8, 8
+// and 16 bits. Written by task 1, taken by the context running the app.
+static SETTING_REQUEST: AtomicU32 = AtomicU32::new(0);
+const SETTING_GET: u32 = 1 << 24;
+const SETTING_SET: u32 = 2 << 24;
+// The settings and what is offered, for task 1 to send: written by the context running the app
+// before it sets the flag.
+static SETTING_WORDS: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
+static SETTINGS_WAITING: AtomicBool = AtomicBool::new(false);
+
+// A start or stop of the CPU test for the app, as the message's first 2 bytes and, in bit 16,
+// whether there is one. Written by task 1, taken by the context running the app.
+static CPU_TEST_REQUEST: AtomicU32 = AtomicU32::new(0);
+const CPU_TEST_ASKED: u32 = 1 << 16;
+// The CPU test's progress for a reply: 1, the rows that have finished and the rows in all, in 8
+// bits each, or 0 while it does not run. Written by the context running the app.
+static CPU_TEST_STATE: AtomicU32 = AtomicU32::new(0);
+
+/// The class of packets with a payload, and the commands in it of the waterfall and of memory.
 const PAYLOAD_CLASS: u8 = 0xf0;
 const WATERFALL: u8 = 0xb0;
+const MEMORY: u8 = 0xb1;
 /// A waterfall packet has this many columns, each joined from the app's by `phone_stream`.
 const COLUMNS: usize = 4;
 const WATERFALL_BYTES: usize = PACKET_BYTES + COLUMNS * ROWS;
@@ -163,6 +183,11 @@ fn send(packet: *const u8, length: usize, retry: usize) {
 /// Send what the app has left for the phone (task 1, at each of its messages). Nothing is
 /// tried again: a detection or a stretch of waterfall that does not go out is lost.
 pub(super) fn pump() {
+    if SETTINGS_WAITING.swap(false, Acquire) {
+        let words = [0, 1, 2, 3].map(|i: usize| SETTING_WORDS[i].load(Relaxed));
+        send_setting(SETTINGS, [words[0], words[1]], 1);
+        send_setting(OFFERED, [words[2], words[3]], 1);
+    }
     if DETECTION_WAITING.load(Relaxed) {
         send_setting(DETECTION, [DETECTION_WORDS[0].load(Relaxed), DETECTION_WORDS[1].load(Relaxed)], 0);
         DETECTION_WAITING.store(false, Relaxed);
@@ -249,6 +274,39 @@ fn queue_streams(app: &BatApp<'static>) {
     WATERFALL_READY.store(true, Relaxed);
 }
 
+/// Send the words of memory a phone asked for, or a packet without any when it may not read them
+/// (task 1).
+#[cold]
+#[inline(never)]
+fn send_memory(address: u32, bytes: usize) {
+    let log = spare::CPU_LOG..spare::CPU_LOG + spare::CPU_LOG_BYTES;
+    let bytes = allowed(address as usize, bytes, log, link_code().is_some() && UNLOCKED.load(Relaxed));
+    let mut packet = [0u8; PACKET_BYTES + MOST_BYTES + 2];
+    let [a, b, c, d] = address.to_be_bytes();
+    packet[..PACKET_BYTES].copy_from_slice(&[
+        b'D',
+        b'R',
+        PAYLOAD_CLASS,
+        FROM_X8,
+        MEMORY,
+        0,
+        a,
+        b,
+        c,
+        d,
+        0,
+        0,
+        0,
+        bytes as u8,
+    ]);
+    for (i, word) in packet[PACKET_BYTES..].chunks_exact_mut(4).take(bytes / 4).enumerate() {
+        // SAFETY: `allowed` gave the bytes from `address` on, all in memory that can be read.
+        let value = unsafe { (address as usize as *const u32).add(i).read_volatile() };
+        word.copy_from_slice(&value.to_le_bytes());
+    }
+    send(packet.as_ptr(), PACKET_BYTES + bytes, 1);
+}
+
 /// Whether BAT DETECTOR is open, so a command can be carried out.
 fn detector_open() -> bool {
     BAT_ACTIVE.load(Relaxed) && !PLAYBACK.load(Relaxed)
@@ -313,6 +371,33 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
                 LOCATION_WAITING.store(true, Relaxed);
                 Some(words)
             }
+            // The app carries this out, and `pump` sends the reply. Without a bat screen open there
+            // is no app to ask, and the message is refused.
+            (SETTINGS, GET | SET) if BAT_ACTIVE.load(Relaxed) => {
+                let request = if bytes[1] == GET {
+                    SETTING_GET
+                } else {
+                    SETTING_SET | (bytes[4] as u32) << 16 | words[0] & 0xffff
+                };
+                SETTING_REQUEST.store(request, Relaxed);
+                return 0;
+            }
+            // Bit 0 of the first byte: the test runs. Bit 1: BAT DETECTOR is open. A start or stop
+            // is carried out after this reply.
+            (CPU_TEST, GET | SET) => {
+                let open = detector_open();
+                if open && bytes[1] == SET {
+                    CPU_TEST_REQUEST.store(CPU_TEST_ASKED | words[0] >> 16, Relaxed);
+                }
+                let [_, running, done, rows] = CPU_TEST_STATE.load(Relaxed).to_be_bytes();
+                let (logs, latest) = super::cpu_log::latest();
+                let flags = (running != 0 && open) as u8 | (open as u8) << 1;
+                Some([u32::from_be_bytes([flags, done, rows, logs as u8]), latest])
+            }
+            (READ, GET) => {
+                send_memory(words[0], (words[1] >> 16) as usize);
+                return 0;
+            }
             _ => None,
         };
         if let Some(reply) = reply {
@@ -323,6 +408,33 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
     // SAFETY: the stock function this call went to, with its arguments.
     let refuse: super::Handler = unsafe { core::mem::transmute(stock::REMOTE_REFUSE) };
     unsafe { refuse(message, kind, c, d) }
+}
+
+/// Carry out a settings message and a start or stop of the CPU test (the context running the app).
+#[cold]
+#[inline(never)]
+fn run_requests(app: &mut BatApp<'static>) {
+    let request = CPU_TEST_REQUEST.swap(0, Relaxed);
+    if request != 0 && detector_open() {
+        let [_, _, start, options] = request.to_be_bytes();
+        app.cpu_test_from_link(start == 1, options & 1 == 0, options & 2 == 0);
+    }
+    let (done, rows) = app.cpu_test_progress().unwrap_or_default();
+    CPU_TEST_STATE.store(u32::from_be_bytes([0, app.cpu_test_running() as u8, done, rows]), Relaxed);
+
+    let request = SETTING_REQUEST.swap(0, Relaxed);
+    if request == 0 {
+        return;
+    }
+    if request & SETTING_SET != 0 {
+        app.set_link_setting((request >> 16) as u8, request as u16);
+    }
+    for (i, half) in app.link_settings().iter().enumerate() {
+        let [a, b, c, d, e, f, g, h] = *half;
+        SETTING_WORDS[2 * i].store(u32::from_be_bytes([a, b, c, d]), Relaxed);
+        SETTING_WORDS[2 * i + 1].store(u32::from_be_bytes([e, f, g, h]), Relaxed);
+    }
+    SETTINGS_WAITING.store(true, Release);
 }
 
 /// Pass a waiting command to the app, and keep the figures for a status reply (the context
@@ -353,6 +465,7 @@ pub(super) fn run_bluetooth(app: &mut BatApp<'static>) {
             deployment_id: Some(remote.deployment_id()),
         });
     }
+    run_requests(app);
     set_link_code(app.phone_code().filter(|_| app.phone_code_required()));
     let (result, count) = app.remote_report();
     let (code, mode) = result.map_or((0, 0), RemoteResult::code);

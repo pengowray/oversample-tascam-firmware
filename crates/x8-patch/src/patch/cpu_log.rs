@@ -5,6 +5,9 @@
 //! close: the only time the patch is known to use the card safely. A run that records its own
 //! take ends it, so its log is written seconds later. Logs that wait for a take add up in the
 //! buffer, and one that does not fit is cut short. Logs not written are lost at power-off.
+//!
+//! The text stays in the buffer after it is written, so a phone can read the latest log over
+//! Bluetooth (`latest`) until the next run ends.
 
 use core::fmt::Write;
 use core::slice;
@@ -31,6 +34,17 @@ static LEN: AtomicUsize = AtomicUsize::new(0);
 static WRITES: AtomicU32 = AtomicU32::new(0);
 static TOLD: AtomicU32 = AtomicU32::new(0);
 
+/// Where the latest log is in `spare::CPU_LOG`: its start in the high half and its length in the
+/// low half. And how many logs there have been since power-on.
+static LATEST: AtomicU32 = AtomicU32::new(0);
+static LOGS: AtomicU32 = AtomicU32::new(0);
+const _: () = assert!(spare::CPU_LOG_BYTES < 0x1_0000);
+
+/// The number of logs since power-on, and the latest one's place: see `LATEST`.
+pub(super) fn latest() -> (u32, u32) {
+    (LOGS.load(Acquire), LATEST.load(Relaxed))
+}
+
 /// In UTF-16, as the file functions take names; relative to the folder the takes are in.
 const NAME: [u16; 13] = x8_patch::wide::widen(b"CPU_TEST.TXT\0");
 
@@ -53,6 +67,8 @@ pub(super) fn take(app: &mut BatApp<'static>) {
     match app.take_cpu_test_log(room) {
         Some(added) => {
             LEN.store(len + added, Relaxed);
+            LATEST.store((len << 16 | added) as u32, Relaxed);
+            LOGS.fetch_add(1, Release);
             STATE.store(READY, Release);
         }
         None => STATE.store(before, Release),

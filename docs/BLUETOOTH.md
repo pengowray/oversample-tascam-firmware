@@ -9,8 +9,9 @@ whose code was read but not run.
 
 **Tried, 7 December 2026**, with an AK-BT1 and B298 on the X8, from the phone page in Chrome on
 Linux (and Chrome on Android): connecting, the lock, the status, settings both ways, opening apps,
-REC and HOME, the file list, making a file the current one, and the X8's pop-up texts. Not tried:
-PLAY, deleting a file, and TASCAM's own app. The evidence for each statement,
+REC and HOME, the file list, making a file the current one, and the X8's pop-up texts. With B302, the
+same day: PLAY, deleting a file, the clock, and five listening modes. Not tried: TASCAM's own app, and
+the messages from 0x4247 on, which are new in B303. The evidence for each statement,
 with function addresses, is in the working notes in [bluetooth/](bluetooth/):
 [link.md](bluetooth/link.md), [messages.md](bluetooth/messages.md),
 [settings.md](bluetooth/settings.md) and, for what the app does, [app.md](bluetooth/app.md).
@@ -244,6 +245,97 @@ message that opens MANUAL (0x0D04 with 2) after this one, in the same write. Wit
 opens once MANUAL is open, as after a tap on the BAT DETECTOR tile, or half a second later when
 MANUAL was open already. B298 to B300 refuse this message as unknown.
 
+### 0x4247, get and set: the settings (from B303)
+
+A get has no content. A set changes one setting: its number at offset 6 and the new value at offsets 8
+and 9. Both are answered, once the app has carried them out, with two packets of kind 0x20: 0x4247 with
+every setting's value, then 0x4248 with what this X8 offers. Send one set at a time and wait for its
+answer, because a second one replaces a first that has not been carried out. While no bat screen is open,
+both are refused as unknown.
+
+| Number | Setting | Value |
+|---|---|---|
+| 0 | MIX file | 0 off, 1 on, as for every number below 32 |
+| 1 | GUANO | |
+| 2 | Pause with REC | |
+| 3 | Mute while recording | |
+| 4 | Speaker | |
+| 5 | Run from batteries on weak USB | |
+| 6 | Set the clock from all chimes | |
+| 7 | Phone remote (commands by sound) | |
+| 8 | Tune COMB | |
+| 9 | Faster return to high gain | |
+| 10 | High gain up to -1 dBFS | |
+| 11 | Backlight off when dimmed | |
+| 12 | Debug info | |
+| 13 | Freeze the screen | |
+| 14 to 17 | Which sounds are marked: bat, tone, audible, broadband | |
+| 18 | Remote code | Reported only. A set does nothing |
+| 32 | Lowest bat call | 0 to 4: 14, 16, 18, 20, 25 kHz |
+| 33 | Auto volume | 0 Off, 1 On, 2 Bats only |
+| 34 | Listen to | 0 mix in stereo, 1 mix left, 2 mix right, 3 both inputs, 4 the first, 5 the second |
+| 35 | HET tuning | Units of 100 Hz |
+| 36 | COMB tuning | kHz |
+| 37 | FD division | 0 to 4: 4, 8, 10, 16, 20 |
+| 38 | TE factor | 0 to 5: 5, 8, 10, 16, 20, 32 |
+
+A value past the end of a setting's range gives the last one. A setting the X8 does not offer keeps its
+value, and so does every setting while the CPU test runs. `crates/bat-app/src/link_settings.rs` has the
+numbers, and a test that lists them separately.
+
+The 0x4247 packet:
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 6 | 3 | The switches, as a 24-bit number: bit n is switch n |
+| 9 | 1 | Bits 0 to 2 Lowest bat call, 3 and 4 Auto volume, 5 to 7 Listen to |
+| 10 | 2 | HET tuning, in units of 100 Hz |
+| 12 | 1 | COMB tuning, in kHz |
+| 13 | 1 | Low 4 bits FD division, high 4 bits TE factor |
+
+The 0x4248 packet:
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 6 | 3 | The switches this X8 offers, with the same bits |
+| 9 | 1 | Bits 0 to 5: the values of Listen to that are offered now. Bit 7: the CPU test is running |
+| 10 | 2 | The first input's name, such as `3` or `EL`, padded with 0 |
+| 12 | 2 | The second input's name, or 0 when one input is on |
+
+The remote code's digits are not in either packet.
+
+### 0x4249, get and set: the CPU test (from B303)
+
+A set starts the CPU test with 1 at offset 6, or stops it with 0. Offset 7 has options for a start: bit 0
+leaves out the synthetic bat calls, and bit 1 leaves out the second pass, which records a take. It needs
+BAT DETECTOR open. The answer to both a get and a set has kind 0x20 and the state before a set is carried
+out, so follow a set with a get:
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 6 | 1 | Bit 0: the test is running. Bit 1: BAT DETECTOR is open |
+| 7 | 1 | Rows that have finished |
+| 8 | 1 | Rows in all. Each row takes 8 s |
+| 9 | 1 | Test logs since power-on, which goes up by 1 when a test ends |
+| 10 | 2 | Where the latest log starts, in bytes after 0x87EFB000 |
+| 12 | 2 | The latest log's length, 0 when there has been none |
+
+The log is the text that the X8 also adds to `CPU_TEST.TXT` on the card. Read it with 0x424A.
+
+The link itself uses CPU time. Turn the waterfall and the detections off (0x4244 with 0) before a test,
+and ask for the state seldom.
+
+### 0x424A, get: memory (from B303)
+
+The address at offset 6 (4 bytes) and the number of bytes at offset 10 (2 bytes). The address must be a
+multiple of 4. The answer is a class 0xF0 packet with kind 0x20 and command 0xB1 at offset 4, the address
+at offset 6, and the payload's length at offset 12: at most 200 bytes, in whole words of 4. A length of 0
+means the read was refused.
+
+Any connected phone can read the CPU test's log (16 KB from 0x87EFB000). The rest of ITCM, DTCM and SDRAM
+can be read only with `Remote code` on and the link unlocked with the code, because that memory includes
+the code. `x8_patch::link_read` has the ranges and their tests. Nothing can be written.
+
 ### PLAY from the phone (button 0x09)
 
 On the X8, PLAY in BAT DETECTOR switches between the bat screen and MANUAL's. B298 to B300 do the
@@ -310,6 +402,8 @@ can get.
 - The hook runs in task 1. It leaves a command in a few atomic words, and `run_bluetooth` hands
   it to the app from the context that runs the app, where a chime's command is handled too
   (`Remote::use_message`).
+- A settings message and a start or stop of the CPU test also wait in atomic words for
+  `run_requests`. The settings' two packets go out from `pump`.
 - Replies go out through the stock Bluetooth sender `FUN_80de1cd4`, so the X8's own screens do
   not see them.
 - The stock handler drops settings messages while the recorder's worker task is busy, such as
@@ -358,3 +452,5 @@ sent again with an empty text when it closes. The words are only on the X8's scr
    bat screen has been opened.
 7. The page's BROWSE: does Delete remove the right file in a folder with many files? On 2026-12-07
    it removed the second of two takes, then the one that was left, on an X8 with B302.
+8. B303: does each setting on the page change on the X8, and does the page follow a change made on
+   the X8? Does the CPU test start from the page, and is its log the same as in `CPU_TEST.TXT`?

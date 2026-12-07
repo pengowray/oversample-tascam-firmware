@@ -5,7 +5,7 @@ use chime::format::{REMOTE_CODE_DIGITS, remote_check};
 
 /// The packet class of settings messages, whose number is 16 bits.
 pub const SETTINGS_CLASS: u8 = 0x30;
-/// The high byte of the bat message numbers, 0x4240 to 0x4246. The low bytes:
+/// The high byte of the bat message numbers, 0x4240 to 0x424A. The low bytes:
 pub const NUMBER_HIGH: u8 = 0x42;
 pub const STATUS: u8 = 0x40;
 pub const COMMAND: u8 = 0x41;
@@ -14,6 +14,10 @@ pub const UNLOCK: u8 = 0x43;
 pub const STREAM: u8 = 0x44;
 pub const DETECTION: u8 = 0x45;
 pub const SCREEN: u8 = 0x46;
+pub const SETTINGS: u8 = 0x47;
+pub const OFFERED: u8 = 0x48;
+pub const CPU_TEST: u8 = 0x49;
+pub const READ: u8 = 0x4a;
 /// The class of button presses, whose button number is 16 bits, and the PLAY button's number.
 pub const BUTTON_CLASS: u8 = 0x10;
 pub const BUTTON_PLAY: u8 = 0x09;

@@ -1179,7 +1179,30 @@ impl<'a> BatApp<'a> {
 
     /// Run the CPU test from its first row, on the main screen.
     pub fn start_cpu_test(&mut self) {
-        let records = self.cpu_test_would_record();
+        self.run_cpu_test(true);
+    }
+
+    /// Start or stop the CPU test from a link to a phone: with or without the synthetic bat calls,
+    /// and the take recorded for the second pass.
+    pub fn cpu_test_from_link(&mut self, start: bool, test_calls: bool, record: bool) {
+        match (start, self.cpu_test.running) {
+            (true, false) => {
+                self.cpu_test.test_calls = test_calls;
+                self.run_cpu_test(record);
+            }
+            (false, true) => self.stop_cpu_test(),
+            _ => {}
+        }
+    }
+
+    /// The rows that have finished and the rows in all, while the CPU test runs.
+    pub fn cpu_test_progress(&self) -> Option<(u8, u8)> {
+        let (done, rows) = self.cpu_test.progress();
+        self.cpu_test.running.then_some((done as u8, rows as u8))
+    }
+
+    fn run_cpu_test(&mut self, record: bool) {
+        let records = record && self.cpu_test_would_record();
         let saved = cpu_test::Saved { mode: self.mode, volume: self.level.volume(), source: self.source() };
         let test = &mut self.cpu_test;
         test.plan(self.modes, self.inputs[1].is_some());
