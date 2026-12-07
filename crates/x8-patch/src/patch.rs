@@ -18,6 +18,8 @@ mod clock;
 /// The CPU test's logs: taken from the app on the DSP task, written to `CPU_TEST.TXT` as a take's
 /// files close.
 mod cpu_log;
+/// Shows what stopped the X8, in place of the stock fault handlers' endless loops.
+mod crash;
 /// exFAT file entry times: to the second, with the clock's UTC offset when a phone set it.
 mod file_times;
 /// The Record page's switches for the high-gain and low-gain paths of inputs 3 to 6.
@@ -281,5 +283,5 @@ fn system_state() -> u8 {
 
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
-    loop {}
+    crash::panic()
 }

@@ -224,6 +224,7 @@ unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) ->
         CYCLES_AT_SECOND.store(t1, Relaxed);
         STOCK_CYCLES_PER_S.store(STOCK_CYCLES.swap(0, Relaxed), Relaxed);
         HOOK_CYCLES_PER_S.store(HOOK_CYCLES.swap(0, Relaxed), Relaxed);
+        super::crash::watch();
     }
     if rate_class() != 2 {
         return result;

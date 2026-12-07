@@ -2363,7 +2363,30 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 74 test file: the phone's headphone choice is for one take (built 2026-12-07, not installed)
+## Step 75 test file: a crash screen (built 2026-12-07, not installed)
+
+`work/patch82/#PortaX8_0307.203` (B307, SHA-256 `7e933a96…04be5a41e`). This file is B306 (Step 74) plus the change below. All the
+checks in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder. It is for finding
+the cause of B306's freeze (Step 74), so the Bluetooth code is the same as B306's.
+
+- **A crash screen** (`patch/crash.rs`): red rows of hex at the top of the screen in place of a frozen picture. It appears after a processor
+  fault, a stock assertion or a Rust panic in the patch. It also appears, without stopping anything, when a bat screen is open and the
+  DSP task has not run for 8 s. The comment on `show` in `crash.rs` says what each row is.
+- **The fault vectors are written while the X8 runs**, from the audio interrupt, and not in the update file. The packer refuses changes to
+  the vector table, because start-up and update mode use it. So a crash before the audio starts still shows nothing.
+
+**What the stock firmware does when it fails.** Its fault handlers (vectors 3 to 6, from 0x80E1744B) are each `b .`. An assertion
+(`FUN_80d9055c(expression, file, line)`) is `bkpt 0xab`, which without a debugger becomes a hard fault. Both stop everything, with the
+lights and the display left as they were.
+
+**Checked in an emulator (Unicorn), not on the unit:** the vectors are written, and the rows are right for a made-up assertion.
+
+**Memory.** Patch region free: 0 bytes. DTCM free: 1,320 bytes. ITCM free: 6,552 bytes. The next change needs space freed first.
+
+**What to check.** Repeat the take from Step 74 with `X8 screen` reading pictures back to back, for longer than 1:46. If the X8 stops,
+photograph the screen.
+
+## Step 74 test file: the phone's headphone choice is for one take (installed 2026-12-07; froze once during a take)
 
 `work/patch81/#PortaX8_0306.203` (B306, SHA-256 `e247ddd5…429f1d7b`). This file is B305 (Step 73) plus the change below. All the
 checks in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder.
@@ -2377,6 +2400,20 @@ checks in `tools/x8patch.py` pass, and two builds give the same file, the second
 
 **What to check.** With `Mute while recording` on, start a take from the phone page with `Playing`: is there sound during the take,
 is the switch still on after it, and is the next take, started with REC, silent?
+
+**On the unit (2026-12-07).** During a take started with `Playing`, the `Mute while recording` switch stayed on. The sound and the next take
+were not checked.
+
+**The X8 froze once, and the cause is not known.** BAT DETECTOR in COMB was playing while tracks 3 and 4 were recorded, and the phone page
+was reading pictures of the screen back to back. At 1:46 the counter, the waterfall, touch and Bluetooth all stopped, with the lights left
+on. Taking the batteries out was the way back. Don't use `X8 screen` during takes to be kept until this is found. Measured afterwards:
+
+| Suspect | Result |
+|---|---|
+| Task 1's stack | At most 2,084 of 6,144 bytes used after pictures during a take, so it did not overflow in these runs. |
+| Packets refused by the Bluetooth sender (driver + 0x632 and + 0x860) | 0 each time they were read, while stopped. |
+| Packets lost | None in 12 s of requests for 8 packets, with the microphones live. A picture is slow then because the noise on the waterfall packs badly: 31.6 s during a take, 4.7 s with an empty waterfall. |
+| The 64 messages and 8 large messages waiting for Qt (counts at 0x81E93924 and 0x81E93DA8) | At most 2 and 2 in a 45 s take. `FUN_80d968a4`, the stock reply to the phone, asserts if none is free for about 400 ms, and only Qt (priority 17, below the DSP task at 16) frees them. Not ruled out: the counts were read about every 0.7 s, and that take did not freeze. |
 
 ## Step 73 test file: the screen and touches over Bluetooth (installed 2026-12-07)
 

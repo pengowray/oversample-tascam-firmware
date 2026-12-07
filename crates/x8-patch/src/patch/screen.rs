@@ -570,13 +570,13 @@ fn mute_has_lasted(muted: bool) -> bool {
 }
 
 /// Text in a fixed buffer, for formatting without an allocator.
-struct Line {
+pub(super) struct Line {
     buf: [u8; 96],
     len: usize,
 }
 
 impl Line {
-    const fn new() -> Self {
+    pub(super) const fn new() -> Self {
         Self { buf: [0; 96], len: 0 }
     }
     fn as_str(&self) -> &str {
@@ -593,10 +593,10 @@ impl core::fmt::Write for Line {
     }
 }
 
-const STRIP_ROWS: usize = 13;
+pub(super) const STRIP_ROWS: usize = 13;
 const FONT: FontRenderer = FontRenderer::new::<fonts::u8g2_font_helvR08_tr>().with_ignore_unknown_chars(true);
 
-fn draw_strip(target: &mut Rgb565Buffer<'_>, top: i32, line: &Line, background: Rgb565) {
+pub(super) fn draw_strip(target: &mut Rgb565Buffer<'_>, top: i32, line: &Line, background: Rgb565) {
     let _ = target
         .fill_solid(&Rectangle::new(Point::new(0, top), Size::new(stock::WIDTH as u32, STRIP_ROWS as u32)), background);
     let _ = FONT.render(
