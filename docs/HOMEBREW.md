@@ -2363,6 +2363,30 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 73 test file: the screen and touches over Bluetooth (built 2026-12-07, not installed)
+
+`work/patch80/#PortaX8_0305.203` (B305, SHA-256 `3e4dd974…a94b24aa6d71`). This file is B304 (Step 72) plus the changes below. All
+the checks in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder.
+
+- **A picture of the screen over Bluetooth** (message 0x424C), from any screen, with runs of equal pixels packed. B304 could already
+  read the screen's memory, in about 2.5 min for a picture.
+- **Touches over Bluetooth** (message 0x424B), on any screen. The patch passes them on in the input scan (task 9), straight after the
+  touch poll, so they take the same path as a finger's.
+
+Both need `Remote code` on and the link unlocked with the code. The messages are in [BLUETOOTH.md](BLUETOOTH.md).
+
+**New hook.** `touch_poll_hook` replaces the call at 0x80DAD1C0 to the touch poll `FUN_80df4e84`, its only caller. The scan calls
+the poll every second pass, about every 8 ms.
+
+**Memory.** Patch region free: 2,064 bytes. DTCM free: 1,320 bytes. ITCM free: 6,584 bytes.
+
+**What to check.**
+
+1. **Touch by hand**: do taps, drags and long presses on the bat screens and the stock screens work as before?
+2. **Picture**: is it right on a bat screen, in MANUAL, on the launcher and with a pop-up open? How long does it take?
+3. **Touch from the phone**: does a tap land where the picture was tapped, on the same screens?
+4. **Sound and takes**: does the sound stay clean while a picture is sent? Does a take made meanwhile have every frame?
+
 ## Step 72 test file: whole CPU test logs, and Older COMB (installed 2026-12-07)
 
 `work/patch79/#PortaX8_0304.203` (B304, SHA-256 `46cfdbbb…2986d945`). This file is B303 (Step 71) plus the changes below, and
@@ -2388,7 +2412,8 @@ replaces it. All the checks in `tools/x8patch.py` pass, and two builds give the 
 - **CPU test.** The page started it, followed it and read its log (7,278 characters). The figures for the recording pass match the
   X8's CPU TEST screen, which was read as a picture over the link.
 - **BAT DETECTOR closed once** between the settings check and the CPU test: the X8 was on its home screen after a script had
-  sent empty packets, which the page does not do. Whether the packets or a HOME press caused that is not known.
+  sent empty packets, which the page does not do. The same empty packets did not
+  close it when they were sent again later, so a HOME press is more likely.
 
 **CPU test (B304, 192 kHz, inputs 3 and 4, synthetic calls on, MIX file off, Bluetooth connected, one run).**
 

@@ -10,6 +10,7 @@ pub mod file_mask;
 pub mod gain_paths;
 pub mod handoff;
 pub mod link_lock;
+pub mod link_picture;
 pub mod link_read;
 pub mod phone_stream;
 pub mod power_source;

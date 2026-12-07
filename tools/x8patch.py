@@ -86,6 +86,9 @@ BUILDS = {
             # The touch poll's only call that passes a touch to Qt,
             # `FUN_80e0364a(x, y, pressed)` (work/notes/input.md section 3).
             ("touch to Qt", 0x80DF501A, 0x80E0364A, "touch_hook"),
+            # The input scan's call to the touch poll, its only caller, every second scan. The patch
+            # passes on a phone's touches there, in the same task as a finger's.
+            ("touch poll", 0x80DAD1C0, 0x80DF4E84, "touch_poll_hook"),
             # FUN_80e0fef8's call that zeroes the 7 bytes after a new first entry's UTC offsets,
             # straight after it has stamped the modified and accessed times and zeroed their
             # 10 ms and offset bytes.
@@ -249,13 +252,13 @@ HEADER_FIELDS = ["magic", "version", "key_hook", "rec_key_hook", "touch_hook", "
                  "power_off_save_hook", "open_take_hook", "file_mask_hook", "guano_hook", "usb_init_hook",
                  "usb_alt_hook", "phantom_off_hook", "usb_reset_hook", "speaker_hook", "output_power_hook",
                  "hold_hook", "stamp_hook", "new_entry_hook", "set_clock_hook", "bluetooth_hook",
-                 "bluetooth_gate_hook", "bluetooth_connect_hook", "merge_gain_hook",
+                 "bluetooth_gate_hook", "bluetooth_connect_hook", "merge_gain_hook", "touch_poll_hook",
                  "logo_lower",
                  "logo_upper_y", "logo_lower_y", "build"]
-HEADER_FORMAT = "<4s50I"
+HEADER_FORMAT = "<4s51I"
 # The packer writes the update file's build number here, for the CPU test to show.
 BUILD_OFFSET = struct.calcsize(HEADER_FORMAT) - 4
-HEADER_VERSION = 29
+HEADER_VERSION = 30
 
 B_W, BL = 0x9000, 0xD000   # bits 15, 14 and 12 of the second halfword
 

@@ -82,7 +82,7 @@ use clock::set_clock_hook;
 use file_times::{new_entry_hook, stamp_hook};
 use gain_switch::merge_gain_hook;
 use guano_file::guano_hook;
-use keys::{key_hook, rec_key_hook, touch_hook};
+use keys::{key_hook, rec_key_hook, touch_hook, touch_poll_hook};
 use launcher::{
     badge_hook, delete_hook, delete_mode_hook, free_slot_hook, icon_height_hook, icon_hook, icon_image_hook,
     icon_width_hook, phantom_off_hook, power_off_save_hook, slot_hook, text_hook, tile_hook, title_y_hook,
@@ -166,6 +166,8 @@ pub struct Header {
     bluetooth_connect_hook: Handler,
     /// Replaces the stock function the input gain change calls to set a channel's gain-path merge.
     merge_gain_hook: Handler,
+    /// Replaces the input scan's call to the touch poll.
+    touch_poll_hook: Handler,
     /// The handle that the logo screen's lower image item gets, and the y positions of its upper and
     /// lower items. tools/x8patch.py reads the lower item's height from the image.
     logo_lower: &'static &'static qt::QtImage,
@@ -180,7 +182,7 @@ pub struct Header {
 #[unsafe(link_section = ".header")]
 pub static X8_PATCH_HEADER: Header = Header {
     magic: *b"BATX",
-    version: 29,
+    version: 30,
     key_hook,
     rec_key_hook,
     touch_hook,
@@ -216,6 +218,7 @@ pub static X8_PATCH_HEADER: Header = Header {
     bluetooth_gate_hook,
     bluetooth_connect_hook,
     merge_gain_hook,
+    touch_poll_hook,
     logo_lower: &logo::LOWER_HANDLE,
     logo_upper_y: logo_pixels::UPPER_Y,
     logo_lower_y: logo_pixels::LOWER_Y,

@@ -18,6 +18,9 @@ pub const LCDIF_NEXT_BUF: *mut usize = 0x402b_8050 as *mut usize;
 /// `FUN_80e0364a(x, y, pressed)`: posts a touch to Qt's event queue;
 /// the touch poll (task 9) calls it on every change (Thumb address).
 pub const QT_TOUCH: usize = 0x80e0_364b;
+/// `FUN_80df4e84()`: the touch poll, called every second pass of task 9's input scan, about every
+/// 8 ms (Thumb address).
+pub const TOUCH_POLL: usize = 0x80df_4e85;
 
 /// Where `EDMA_SetCallback` stored the audio callback: the channel 9
 /// (SAI1 receive) eDMA handle's first word.

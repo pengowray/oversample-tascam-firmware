@@ -1,5 +1,5 @@
 use core::ptr;
-use core::sync::atomic::{Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
+use core::sync::atomic::{AtomicU32, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
 
 use bat_app::{BatApp, Button};
 
@@ -51,21 +51,65 @@ static LOCKED_TOUCH: core::sync::atomic::AtomicBool = core::sync::atomic::Atomic
 /// With HOLD on, the bat app gets no touch or drag, and each new touch shows the stock HOLD
 /// pop-up. The stock lock is not in the touch poll; it is probably in Qt, which these touches never reach. A lift still goes
 /// to the app, so a finger that was down when HOLD was switched on does not become a long press.
-pub(super) unsafe extern "C" fn touch_hook(x: usize, y: usize, pressed: usize, d: usize) -> usize {
+pub(super) unsafe extern "C" fn touch_hook(x: usize, y: usize, pressed: usize, _: usize) -> usize {
+    pass_touch(x, y, pressed, false)
+}
+
+/// A touch from a phone for task 9, as in `TOUCHES` with bit 30 set, or 0. Written by task 1. A
+/// second one that comes before the next poll replaces the first.
+static PHONE_TOUCH: AtomicU32 = AtomicU32::new(0);
+const PHONE_TOUCHES: u32 = 1 << 30;
+/// Task 9: the polls left until a phone's finger is lifted, or 0 while it is up, and where it is.
+static PHONE_HOLDS: AtomicU32 = AtomicU32::new(0);
+static PHONE_AT: AtomicU32 = AtomicU32::new(0);
+/// About 10 s of polls. A phone that has gone away does not leave its finger down.
+const MOST_HELD: u32 = 1250;
+
+/// Touch the screen for a phone, or lift its finger (task 1).
+pub(super) fn touch_from_phone(x: u32, y: u32, pressed: bool) {
+    PHONE_TOUCH.store((pressed as u32) << 31 | PHONE_TOUCHES | x << 16 | y, Relaxed);
+}
+
+/// Replaces the input scan's call to the touch poll (task 9): polls, then passes on what a phone
+/// touched, as if the poll had read it.
+pub(super) unsafe extern "C" fn touch_poll_hook(a: usize, b: usize, c: usize, d: usize) -> usize {
+    // SAFETY: the stock function this call went to, with its arguments.
+    let poll: Handler = unsafe { core::mem::transmute(stock::TOUCH_POLL) };
+    let result = unsafe { poll(a, b, c, d) };
+    let mut touch = PHONE_TOUCH.swap(0, Relaxed);
+    let left = PHONE_HOLDS.load(Relaxed);
+    if touch == 0 && left > 0 {
+        PHONE_HOLDS.store(left - 1, Relaxed);
+        if left == 1 {
+            touch = PHONE_AT.load(Relaxed);
+        }
+    }
+    if touch != 0 {
+        let pressed = touch >> 31;
+        PHONE_HOLDS.store(pressed * MOST_HELD, Relaxed);
+        PHONE_AT.store(touch & !(1 << 31), Relaxed);
+        pass_touch((touch >> 16 & 0x1ff) as usize, (touch & 0x1ff) as usize, pressed as usize, true);
+    }
+    result
+}
+
+/// Pass a touch to the bat app or to Qt (task 9). HOLD does not lock a phone's touches on the bat
+/// screens, as it does not lock the phone remote.
+fn pass_touch(x: usize, y: usize, pressed: usize, from_phone: bool) -> usize {
     // SAFETY: the stock function the poll called, with its arguments.
     let qt: Handler = unsafe { core::mem::transmute(stock::QT_TOUCH) };
     let event = ((pressed != 0) as u32) << 31 | (x as u32 & 0x7fff) << 16 | (y as u32 & 0xffff);
     if system_mode() > 1 || !BAT_ACTIVE.load(Acquire) {
         QT_PRESSED.store(pressed != 0, Relaxed);
-        return unsafe { qt(x, y, pressed, d) };
+        return unsafe { qt(x, y, pressed, 0) };
     }
     if pressed == 0 && QT_PRESSED.load(Relaxed) {
         QT_PRESSED.store(false, Relaxed);
-        unsafe { qt(x, y, 0, d) };
+        unsafe { qt(x, y, 0, 0) };
     }
     if pressed == 0 {
         LOCKED_TOUCH.store(false, Relaxed);
-    } else if super::buttons::hold_on() {
+    } else if !from_phone && super::buttons::hold_on() {
         if !LOCKED_TOUCH.swap(true, Relaxed) {
             super::buttons::show_hold_pop_up();
         }

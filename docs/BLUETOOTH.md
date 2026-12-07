@@ -343,7 +343,47 @@ a time, and 2,000 to 2,100 with 2, 4 or 8 waiting for an answer.
 307,200 bytes. The whole buffer was read with no read lost in 149 s, with `Freeze the screen` on so that
 the picture did not change during the reads. It showed the CPU TEST screen correctly. That picture had 9
 colours and 18,640 runs of equal pixels.
-The stock screens' two buffers are at 0x87E00000 and 0x87E4B000 (not tried).
+The stock screens' two buffers are at 0x87E00000 and 0x87E4B000. The first one was read in 129 s, with 8
+reads in each write, and showed MANUAL's HOME screen behind the bat screen.
+
+**What limits the speed.** The X8 answers 10 to 12 requests a second, whether the answers have 4 bytes or
+200, and also with 8 requests in one write. One request with many answers is faster: after `ALL_SETTINGS`
+it sent 325 packets in about 2 s. So the picture message below sends several packets for each request.
+
+### 0x424B, set: a touch (from B305)
+
+Offset 6 is 1 while the finger is down and 0 when it lifts, offset 8 is x (2 bytes, 0 to 319) and offset 10
+is y (2 bytes, 0 to 479). The X8 sends the same packet back. A tap is one packet with 1 and one with 0,
+which can go in one write, and a drag is several with 1. The touch goes where a finger's does: to the bat
+screen, or to a stock screen. The X8 lifts the finger itself when 10 s pass without another touch packet.
+
+Needs `Remote code` on and the link unlocked; otherwise it is refused as unknown. HOLD does not lock these
+touches on the bat screens, as it does not lock the phone remote. On the stock screens HOLD works as it does
+for a finger.
+
+### 0x424C, get: a picture of the screen (from B305)
+
+Offset 6 is the first pixel (4 bytes), counted in rows from the top left, and offset 10 the number of packets
+wanted (2 bytes, 1 to 8). The answer is that many class 0xF0 packets with kind 0x20 and command 0xB2, or
+fewer at the end of the screen, or once they cover 32,768 pixels. It shows what the display shows, on every screen.
+Needs `Remote code` on and the link unlocked, as a touch does.
+
+| Offset | Bytes | Content |
+|---|---|---|
+| 5 | 1 | 1 if another packet follows, 0 in the last one |
+| 6 | 4 | The packet's first pixel |
+| 10 | 2 | Pixels in the packet: 0 past the end |
+| 12 | 2 | The payload's length: at most 200 |
+
+The payload is runs of pixels of one colour. The first byte of a run has its length in the low 5 bits, or 0
+when the length is in 2 bytes of its own, and its colour in the high 3 bits. A colour of 0 to 6 is a place in a table of
+the latest colours, with the latest first. 7 is a new colour, given in 2 bytes as RGB565. After the first
+byte come the new colour and the long length, where there are any, each with its low byte first. The run's
+colour then moves to the front of the table, and the table keeps 7. It is empty at the start of each
+packet. `x8_patch::link_picture` has the code and its tests.
+
+The pictures read on 2026-12-07 would be 20,344 bytes in 102 packets (CPU TEST) and 17,199 bytes in 87 packets
+(MANUAL). A noisy waterfall takes up to about 80,000 bytes.
 
 ### PLAY from the phone (button 0x09)
 
@@ -463,3 +503,5 @@ sent again with an empty text when it closes. The words are only on the X8's scr
    it removed the second of two takes, then the one that was left, on an X8 with B302.
 8. Does the page follow a setting changed on the X8, and is the CPU test's log the same as in
    `CPU_TEST.TXT`? The settings and the test from the page worked with B304 on 2026-12-07.
+9. B305: a picture of the screen, and touches, on the bat screens and on the stock ones. How long does a
+   picture take with 1, 4 and 8 packets for each request, and does the sound or a take suffer?

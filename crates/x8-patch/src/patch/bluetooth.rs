@@ -13,9 +13,10 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Rel
 
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
-    COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, READ,
-    SCREEN, SET, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, UNLOCK, gate, presses_play,
+    COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, PICTURE,
+    READ, SCREEN, SET, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, gate, presses_play,
 };
+use x8_patch::link_picture::{MOST_PACKETS, MOST_PIXELS, PIXELS, pack};
 use x8_patch::link_read::{MOST_BYTES, allowed};
 use x8_patch::phone_stream::{JOINED, ROWS, join};
 
@@ -142,10 +143,12 @@ const CPU_TEST_ASKED: u32 = 1 << 16;
 // bits each, or 0 while it does not run. Written by the context running the app.
 static CPU_TEST_STATE: AtomicU32 = AtomicU32::new(0);
 
-/// The class of packets with a payload, and the commands in it of the waterfall and of memory.
+/// The class of packets with a payload, and the commands in it of the waterfall, of memory and of
+/// a picture of the screen.
 const PAYLOAD_CLASS: u8 = 0xf0;
 const WATERFALL: u8 = 0xb0;
 const MEMORY: u8 = 0xb1;
+const SCREEN_PICTURE: u8 = 0xb2;
 /// A waterfall packet has this many columns, each joined from the app's by `phone_stream`.
 const COLUMNS: usize = 4;
 const WATERFALL_BYTES: usize = PACKET_BYTES + COLUMNS * ROWS;
@@ -280,38 +283,84 @@ const MEMORY_BYTES: usize = PACKET_BYTES + MOST_BYTES;
 #[unsafe(link_section = ".dtcm")]
 static MEMORY_PACKET: Slot<[u8; MEMORY_BYTES]> = Slot(core::cell::UnsafeCell::new(core::mem::MaybeUninit::zeroed()));
 
+fn memory_packet() -> &'static mut [u8; MEMORY_BYTES] {
+    // SAFETY: only task 1 uses the packet, in one function at a time, and the stock sender has
+    // copied it when it returns.
+    unsafe { &mut *MEMORY_PACKET.0.get().cast() }
+}
+
+/// Send the packet's first `bytes` of payload (task 1). `first` is the address or the pixel they
+/// start at, `pixels` the pixels they stand for, and `more` says that another packet follows.
+#[inline(never)]
+fn send_payload(command: u8, first: usize, pixels: usize, bytes: usize, more: bool) {
+    let packet = memory_packet();
+    let [a, b, c, d] = (first as u32).to_be_bytes();
+    let [high, low] = (pixels as u16).to_be_bytes();
+    packet[..PACKET_BYTES].copy_from_slice(&[
+        b'D',
+        b'R',
+        PAYLOAD_CLASS,
+        FROM_X8,
+        command,
+        more as u8,
+        a,
+        b,
+        c,
+        d,
+        high,
+        low,
+        0,
+        bytes as u8,
+    ]);
+    send(packet.as_ptr(), PACKET_BYTES + bytes, 1);
+}
+
+/// Whether the phone has unlocked the link with the remote code, which it needs for touches, pictures
+/// of the screen and most of memory. False while the Remote code switch is off.
+fn unlocked_with_code() -> bool {
+    link_code().is_some() && UNLOCKED.load(Relaxed)
+}
+
+/// Send the screen's pixels from `first` on, in up to `packets` packets (task 1): from the buffer
+/// that the display shows, which is the bat screen's or one of Qt's two.
+#[cold]
+#[inline(never)]
+fn send_picture(first: usize, packets: u32) {
+    // SAFETY: a register of the display controller, which runs whenever the X8 is on.
+    let shown = unsafe { stock::LCDIF_CUR_BUF.read_volatile() };
+    let end = if shown == spare::DISPLAY || stock::FRAMEBUFFERS.contains(&shown) {
+        PIXELS.min(first.saturating_add(MOST_PIXELS))
+    } else {
+        0
+    };
+    // SAFETY: `pack` asks for pixels before `end` only, all inside the buffer.
+    let pixel = |i: usize| unsafe { (shown as *const u16).add(i).read_volatile() };
+    let mut at = first;
+    for left in (0..packets.clamp(1, MOST_PACKETS)).rev() {
+        let (bytes, pixels) = pack(pixel, at, end, &mut memory_packet()[PACKET_BYTES..]);
+        let more = left > 0 && at + pixels < end;
+        send_payload(SCREEN_PICTURE, at, pixels, bytes, more);
+        if !more {
+            return;
+        }
+        at += pixels;
+    }
+}
+
 /// Send the words of memory a phone asked for, or a packet without any when it may not read them
 /// (task 1).
 #[cold]
 #[inline(never)]
 fn send_memory(address: u32, bytes: usize) {
     let log = spare::CPU_LOG..spare::CPU_LOG + spare::CPU_LOG_BYTES;
-    let bytes = allowed(address as usize, bytes, log, link_code().is_some() && UNLOCKED.load(Relaxed));
-    // SAFETY: only task 1 uses the packet, and the stock sender has copied it when it returns.
-    let packet = unsafe { &mut *MEMORY_PACKET.0.get().cast::<[u8; MEMORY_BYTES]>() };
-    let [a, b, c, d] = address.to_be_bytes();
-    packet[..PACKET_BYTES].copy_from_slice(&[
-        b'D',
-        b'R',
-        PAYLOAD_CLASS,
-        FROM_X8,
-        MEMORY,
-        0,
-        a,
-        b,
-        c,
-        d,
-        0,
-        0,
-        0,
-        bytes as u8,
-    ]);
+    let bytes = allowed(address as usize, bytes, log, unlocked_with_code());
+    let packet = memory_packet();
     for (i, word) in packet[PACKET_BYTES..].chunks_exact_mut(4).take(bytes / 4).enumerate() {
         // SAFETY: `allowed` gave the bytes from `address` on, all in memory that can be read.
         let value = unsafe { (address as usize as *const u32).add(i).read_volatile() };
         word.copy_from_slice(&value.to_le_bytes());
     }
-    send(packet.as_ptr(), PACKET_BYTES + bytes, 1);
+    send_payload(MEMORY, address as usize, 0, bytes, false);
 }
 
 /// Whether BAT DETECTOR is open, so a command can be carried out.
@@ -403,6 +452,18 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
             }
             (READ, GET) => {
                 send_memory(words[0], (words[1] >> 16) as usize);
+                return 0;
+            }
+            // Whether the finger is down, then x and y.
+            (TOUCH, SET) if unlocked_with_code() => {
+                let (x, y) = (words[0] & 0xffff, words[1] >> 16);
+                if x < stock::WIDTH as u32 && y < stock::HEIGHT as u32 {
+                    super::keys::touch_from_phone(x, y, words[0] >> 24 != 0);
+                }
+                Some(words)
+            }
+            (PICTURE, GET) if unlocked_with_code() => {
+                send_picture(words[0] as usize, words[1] >> 16);
                 return 0;
             }
             _ => None,
