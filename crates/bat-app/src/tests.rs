@@ -1970,7 +1970,7 @@ fn the_meter_is_red_where_low_gain_starts() {
     let mut app = BatApp::new(FS, &mut storage, buffers());
     app.set_inputs([Some(InputName { short: "3", long: "Input 3" }), Some(InputName { short: "4", long: "Input 4" })]);
     // The colour of each lit segment of the first meter, from its right end.
-    let mut reds = |app: &mut BatApp, db: f32| {
+    let reds = |app: &mut BatApp, db: f32| {
         run(app, &tone_at(db, 0.1), 960);
         let pixels = draw(app);
         let y = layout::METER_Y[0] as usize + 2;

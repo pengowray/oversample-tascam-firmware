@@ -274,6 +274,12 @@ fn queue_streams(app: &BatApp<'static>) {
     WATERFALL_READY.store(true, Relaxed);
 }
 
+/// The largest packet of memory, and the packet: in DTCM and not on task 1's stack of 6 KB, which the
+/// stock handler has used part of when it calls the hook.
+const MEMORY_BYTES: usize = PACKET_BYTES + MOST_BYTES;
+#[unsafe(link_section = ".dtcm")]
+static MEMORY_PACKET: Slot<[u8; MEMORY_BYTES]> = Slot(core::cell::UnsafeCell::new(core::mem::MaybeUninit::zeroed()));
+
 /// Send the words of memory a phone asked for, or a packet without any when it may not read them
 /// (task 1).
 #[cold]
@@ -281,7 +287,8 @@ fn queue_streams(app: &BatApp<'static>) {
 fn send_memory(address: u32, bytes: usize) {
     let log = spare::CPU_LOG..spare::CPU_LOG + spare::CPU_LOG_BYTES;
     let bytes = allowed(address as usize, bytes, log, link_code().is_some() && UNLOCKED.load(Relaxed));
-    let mut packet = [0u8; PACKET_BYTES + MOST_BYTES + 2];
+    // SAFETY: only task 1 uses the packet, and the stock sender has copied it when it returns.
+    let packet = unsafe { &mut *MEMORY_PACKET.0.get().cast::<[u8; MEMORY_BYTES]>() };
     let [a, b, c, d] = address.to_be_bytes();
     packet[..PACKET_BYTES].copy_from_slice(&[
         b'D',
@@ -419,6 +426,8 @@ fn run_requests(app: &mut BatApp<'static>) {
         let [_, _, start, options] = request.to_be_bytes();
         app.cpu_test_from_link(start == 1, options & 1 == 0, options & 2 == 0);
     }
+    // Before the state, so that a test is reported as ended only once its log can be read.
+    super::cpu_log::take(app);
     let (done, rows) = app.cpu_test_progress().unwrap_or_default();
     CPU_TEST_STATE.store(u32::from_be_bytes([0, app.cpu_test_running() as u8, done, rows]), Relaxed);
 

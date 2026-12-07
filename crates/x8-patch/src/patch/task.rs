@@ -287,7 +287,6 @@ extern "C" fn dsp_task(_: isize) {
         super::bluetooth::run_bluetooth(app);
         run_clock(app);
         run_remote(app);
-        super::cpu_log::take(app);
         super::speaker::update(app);
         let start = BLOCKS.load(Relaxed);
         feed(app, u32::MAX, PASS_BLOCKS);
@@ -348,7 +347,6 @@ pub(super) extern "C" fn tick_work() {
     super::bluetooth::run_bluetooth(app);
     run_clock(app);
     run_remote(app);
-    super::cpu_log::take(app);
     super::speaker::update(app);
     if PLAYBACK.load(Relaxed) {
         play(app, PASS_BLOCKS);

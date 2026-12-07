@@ -445,7 +445,8 @@ fn the_longest_log_fits_the_hosts_buffer() {
     let mut out = vec![0u8; 16 * 1024];
     let len = app.take_cpu_test_log(&mut out).unwrap();
     let log = std::str::from_utf8(&out[..len]).unwrap();
-    assert!(len < 14 * 1024, "{len} bytes");
+    // The X8 patch keeps 11 KB for a log (`LONGEST_LOG` in its cpu_log.rs).
+    assert!(len < 11 * 1024, "{len} bytes");
     assert!(log.ends_with("\n\n"), "not cut short");
     std::println!("{log}");
 }

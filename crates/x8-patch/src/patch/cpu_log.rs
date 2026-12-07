@@ -4,7 +4,8 @@
 //! GUANO hook (task 4, the recorder's own task) writes what is there as the next take's files
 //! close: the only time the patch is known to use the card safely. A run that records its own
 //! take ends it, so its log is written seconds later. Logs that wait for a take add up in the
-//! buffer, and one that does not fit is cut short. Logs not written are lost at power-off.
+//! buffer. When there may not be room for another, it replaces them, so the latest log is always
+//! whole. Logs not written are lost at power-off.
 //!
 //! The text stays in the buffer after it is written, so a phone can read the latest log over
 //! Bluetooth (`latest`) until the next run ends.
@@ -34,6 +35,9 @@ static LEN: AtomicUsize = AtomicUsize::new(0);
 static WRITES: AtomicU32 = AtomicU32::new(0);
 static TOLD: AtomicU32 = AtomicU32::new(0);
 
+/// More than the longest log, which a test in bat-app measures.
+const LONGEST_LOG: usize = 11 * 1024;
+
 /// Where the latest log is in `spare::CPU_LOG`: its start in the high half and its length in the
 /// low half. And how many logs there have been since power-on.
 static LATEST: AtomicU32 = AtomicU32::new(0);
@@ -61,7 +65,8 @@ pub(super) fn take(app: &mut BatApp<'static>) {
     if !matches!(before, IDLE | READY) || STATE.compare_exchange(before, FILLING, Acquire, Relaxed).is_err() {
         return;
     }
-    let len = LEN.load(Relaxed);
+    let waiting = LEN.load(Relaxed);
+    let len = if spare::CPU_LOG_BYTES - waiting < LONGEST_LOG { 0 } else { waiting };
     // SAFETY: spare SDRAM no stock code uses (see `spare`); task 4 does not read it while FILLING.
     let room = unsafe { slice::from_raw_parts_mut((spare::CPU_LOG + len) as *mut u8, spare::CPU_LOG_BYTES - len) };
     match app.take_cpu_test_log(room) {
