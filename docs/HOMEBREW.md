@@ -2363,7 +2363,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 73 test file: the screen and touches over Bluetooth (built 2026-12-07, not installed)
+## Step 73 test file: the screen and touches over Bluetooth (installed 2026-12-07)
 
 `work/patch80/#PortaX8_0305.203` (B305, SHA-256 `3e4dd974…a94b24aa6d71`). This file is B304 (Step 72) plus the changes below. All
 the checks in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder.
@@ -2374,6 +2374,15 @@ the checks in `tools/x8patch.py` pass, and two builds give the same file, the se
   touch poll, so they take the same path as a finger's.
 
 Both need `Remote code` on and the link unlocked with the code. The messages are in [BLUETOOTH.md](BLUETOOTH.md).
+
+**On the unit (2026-12-07, from the phone page in Chrome on Linux).**
+
+- A picture took 7.2 s on BAT DETECTOR, 4.0 s on MANUAL and about 9 s during a take of 6 tracks plus MIX, with 8 packets for each request.
+- The pictures were right on BAT DETECTOR, on MANUAL's HOME and MIXER pages and with MASTER's panel open. A moving waterfall has
+  steps in it, because the parts of a picture are read at different moments.
+- Taps landed in the right place on BAT DETECTOR (FD) and on MANUAL (MIXER, MASTER, REC READY).
+- The waterfall had grey columns (time not analysed) during the take with pictures. Whether the pictures cause them is not known.
+- Not checked: touches by hand, drags and long presses, the launcher, the sound, and the files of the take with pictures (`261207_0186`).
 
 **New hook.** `touch_poll_hook` replaces the call at 0x80DAD1C0 to the touch poll `FUN_80df4e84`, its only caller. The scan calls
 the poll every second pass, about every 8 ms.
@@ -6289,9 +6298,14 @@ needing a JTAG cable to load a new FPGA design.
 
 ## Lost audio in takes with many tracks (2026-12-07)
 
-Whether a bat take of 4 or 6 tracks plus MIX loses audio has not been tested. The CPU test's `lost` and `drop` columns count the
-patch's own input, which is separate from the recorder's. This section is from reading the V2.03 code; nothing in it has been run
-on a unit.
+**Result (B305, 2026-12-07).** A take of 6 tracks plus MIX at 192 kHz float in BAT DETECTOR kept up with the card for its whole
+4 min 22 s, with COMB playing in the headphones and the phone page connected. The take is `261207_0185`. The recorder's
+buffer was read about twice a second: at most 410,112 of its 1,585,152 frames (26%) were waiting to be written, and the error number
+stayed 0. A shorter wait for the card between two readings would not show. The files have not been checked yet with
+`tools/check_take.py`. A 4-track take was not made, since it writes less.
+
+The CPU test's `lost` and `drop` columns count the patch's own input, which is separate from the recorder's. The rest of this section
+is from reading the V2.03 code.
 
 **The recorder's buffer.** Each channel has a ring of 1,585,152 frames at 192 kHz, in 8 blocks of 198,144 frames: 8.256 s, however
 many tracks record. The ring descriptor is at 0x81913D30 and the audio starts at 0x83517AD8. The steady path is task 5's tick

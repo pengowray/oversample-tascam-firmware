@@ -506,5 +506,5 @@ sent again with an empty text when it closes. The words are only on the X8's scr
    it removed the second of two takes, then the one that was left, on an X8 with B302.
 8. Does the page follow a setting changed on the X8, and is the CPU test's log the same as in
    `CPU_TEST.TXT`? The settings and the test from the page worked with B304 on 2026-12-07.
-9. B305: a picture of the screen, and touches, on the bat screens and on the stock ones. How long does a
-   picture take with 1, 4 and 8 packets for each request, and does the sound or a take suffer?
+9. B305: does a picture being read affect the sound or a take? Do drags and long presses work? Pictures
+   (4 to 9 s with 8 packets for each request) and taps worked on BAT DETECTOR and MANUAL on 2026-12-07.
