@@ -2381,7 +2381,9 @@ lights and the display left as they were.
 
 **Checked in an emulator (Unicorn), not on the unit:** the vectors are written, and the rows are right for a made-up assertion.
 
-**Memory.** Patch region free: 0 bytes. DTCM free: 1,320 bytes. ITCM free: 6,552 bytes. The next change needs space freed first.
+**Memory.** Patch region free: 0 bytes. DTCM free: 1,320 bytes. ITCM free: 6,552 bytes. After B307
+the SDRAM copy of the audio hook was cut to what it needs, which leaves 2,432 bytes free in the next build. That copy runs with a bat
+screen open only after the ITCM check has failed, and the headphones are then silent.
 
 **What to check.** Repeat the take from Step 74 with `X8 screen` reading pictures back to back, for longer than 1:46. If the X8 stops,
 photograph the screen.

@@ -87,8 +87,7 @@ pub(super) fn use_itcm_hook(itcm: bool) {
         return;
     }
     let hook: Handler = if itcm { audio_hook_itcm } else { audio_hook };
-    // SAFETY: as in install_audio_hook. Both hooks do the same, so the interrupt may
-    // run either one.
+    // SAFETY: as in install_audio_hook.
     unsafe { ptr::write_volatile(stock::AUDIO_CALLBACK_SLOT, hook as usize) };
 }
 
@@ -188,9 +187,8 @@ unsafe extern "C" fn audio_hook_itcm(a: usize, b: usize, c: usize, d: usize) -> 
 }
 
 /// Runs the stock callback, then, with the bat screen up at 192 kHz, passes the inputs
-/// chosen by `selected_inputs` to the app and plays the app's output.
-/// `ITCM` says which copy is running. Storing it also keeps the two copies different, so
-/// the compiler does not merge them into one function.
+/// chosen by `selected_inputs` to the app and plays the app's output (the ITCM copy only).
+/// `ITCM` says which copy is running.
 #[inline(always)]
 unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) -> usize {
     HOOK_IN_ITCM.store(ITCM, Relaxed);
@@ -235,6 +233,15 @@ unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) ->
         return result;
     }
     let output = (stock::OUTPUT_BLOCKS + (index + 2) % 3 * 0x40) as *mut i32;
+    // The SDRAM copy runs with a bat screen up only after the ITCM check has failed, when the DSP
+    // task has stopped. The headphones are silent then.
+    if !ITCM {
+        for word in 0..8 {
+            // SAFETY: the words of this block's 4 frames in the output.
+            unsafe { ptr::write_volatile(output.add(word), 0) };
+        }
+        return result;
+    }
 
     if DEBUG_SHOWN.load(Relaxed) {
         for (w, peak) in WORD_PEAKS.iter().enumerate() {
