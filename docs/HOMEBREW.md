@@ -6286,4 +6286,5 @@ The state comes from a class 0x20 get of command 0x22: tracks 1 to 6, then MIX, 
 mics:
 
 1. Read the counts twice a second, and note the highest fill.
-2. In the files: each has the same number of frames, the tones have no jump in phase, and no stretch repeats 1,585,152 frames later.
+2. In the files, with `python3 tools/check_take.py --tones 1013 7919 <files>`: each has the same number of frames, the tones have no
+   jump in phase, and no stretch repeats 1,585,152 frames later.
