@@ -4,7 +4,7 @@
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{
-    Circle, CornerRadii, PrimitiveStyle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle, Triangle,
+    Circle, CornerRadii, PrimitiveStyle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle,
 };
 use u8g2_fonts::types::{FontColor, HorizontalAlignment, VerticalPosition};
 use u8g2_fonts::{FontRenderer, fonts};
@@ -151,6 +151,24 @@ fn hline(fb: Fb, x0: i32, x1: i32, y: i32, color: Rgb565) {
     fill(fb, Rectangle::new(Point::new(x0, y), Size::new((x1 - x0 + 1).max(0) as u32, 1)), color);
 }
 
+/// A filled triangle pointing right, its flat side at `x`, from `cy - half` to `cy + half`, and its
+/// point at `x + length`. Drawn a row at a time: embedded-graphics' `Triangle` adds 7.5 KB of
+/// drawing code to the X8 patch. Each row ends within a pixel of the library's, which a test checks.
+#[inline(never)]
+fn pointer(fb: Fb, x: i32, cy: i32, half: i32, length: i32, color: Rgb565) {
+    for dy in -half..=half {
+        hline(fb, x, x + (2 * length * (half - dy.abs()) + half) / (2 * half), cy + dy, color);
+    }
+}
+
+/// A filled triangle pointing down, its flat side `2 * half + 1` pixels wide at `y`.
+#[inline(never)]
+fn chevron(fb: Fb, cx: i32, y: i32, half: i32, color: Rgb565) {
+    for dy in 0..=half {
+        hline(fb, cx - half + dy, cx + half - dy, y + dy, color);
+    }
+}
+
 pub fn draw(app: &BatApp, fb: Fb) {
     let _ = fb.clear(BACKGROUND);
     if app.screen == Screen::Settings {
@@ -238,16 +256,16 @@ fn title_bar(app: &BatApp, fb: Fb, title: impl u8g2_fonts::Content, menu: bool) 
 }
 
 /// A title too long for the bar is cut short with "...", between the menu and the battery.
-/// With `chevron`, a small downward arrow follows the title, as on a drop-down: in BAT
+/// With `drop_down`, a small downward arrow follows the title, as on a drop-down: in BAT
 /// PLAYBACK a tap on the title opens the list of recordings.
 ///
 /// With `info`, a circled "i" before the battery opens the file's information, and the title,
 /// still centred, keeps clear of it.
-fn title_bar_fitted(app: &BatApp, fb: Fb, title: &str, menu: bool, chevron: bool, info: bool) {
+fn title_bar_fitted(app: &BatApp, fb: Fb, title: &str, menu: bool, drop_down: bool, info: bool) {
     const CHEVRON_W: i32 = 14;
     fill(fb, Rectangle::new(Point::zero(), Size::new(320, TITLE_H as u32)), TITLE);
     let middle = if info { 2 * (TITLE_INFO.top_left.x - 160) - 4 } else { TITLE_MIDDLE.size.width as i32 };
-    let room = middle - if chevron { CHEVRON_W } else { 0 };
+    let room = middle - if drop_down { CHEVRON_W } else { 0 };
     if info {
         let _ = Circle::with_center(TITLE_INFO_CENTRE, 17)
             .into_styled(PrimitiveStyleBuilder::new().stroke_color(TEXT).stroke_width(2).build())
@@ -256,18 +274,16 @@ fn title_bar_fitted(app: &BatApp, fb: Fb, title: &str, menu: bool, chevron: bool
     }
     let (shown, cut) = fit(&BODY_BOLD, title, room);
     let w = width(&BODY_BOLD, shown) + if cut { width(&BODY_BOLD, "...") } else { 0 };
-    let total = w + if chevron { CHEVRON_W } else { 0 };
+    let total = w + if drop_down { CHEVRON_W } else { 0 };
     let x = 160 - total / 2;
     let end = if cut {
         text(fb, &BODY_BOLD, format_args!("{shown}..."), x, 17, LEFT, TEXT)
     } else {
         text(fb, &BODY_BOLD, shown, x, 17, LEFT, TEXT)
     };
-    if chevron {
+    if drop_down {
         let (cx, cy) = (end + CHEVRON_W / 2 + 2, 12);
-        let _ = Triangle::new(Point::new(cx - 5, cy - 2), Point::new(cx + 5, cy - 2), Point::new(cx, cy + 3))
-            .into_styled(PrimitiveStyle::with_fill(TEXT))
-            .draw(fb);
+        chevron(fb, cx, cy - 2, 5, TEXT);
     }
     title_icons(app, fb, menu);
 }
@@ -1069,4 +1085,39 @@ fn mark_row(app: &BatApp, fb: Fb, kind: CallKind) {
         ),
     };
     switch_control(fb, switch(setting), app.is_marked(kind));
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use super::*;
+    use embedded_graphics::primitives::Triangle;
+    use std::vec;
+    use std::vec::Vec;
+
+    /// How many pixels each row of the screen has lit.
+    fn lit(draw: &dyn Fn(Fb)) -> Vec<i32> {
+        let mut pixels = vec![0u16; crate::WIDTH * crate::HEIGHT];
+        draw(&mut crate::Rgb565Buffer::new(&mut pixels, crate::WIDTH, crate::HEIGHT));
+        pixels.chunks(crate::WIDTH).map(|row| row.iter().filter(|&&p| p != 0).count() as i32).collect()
+    }
+
+    /// The triangles at the sizes the screens use have each row within a pixel of what
+    /// embedded-graphics draws.
+    #[test]
+    fn triangles_match_the_library() {
+        let check = |ours: &dyn Fn(Fb), points: [(i32, i32); 3]| {
+            let [a, b, c] = points.map(|(x, y)| Point::new(x, y));
+            let library = lit(&|fb: Fb| {
+                let _ = Triangle::new(a, b, c).into_styled(PrimitiveStyle::with_fill(TEXT)).draw(fb);
+            });
+            let ours = lit(ours);
+            assert!(library.iter().any(|&n| n > 0));
+            assert!(ours.iter().zip(&library).all(|(a, b)| (a - b).abs() <= 1 && (*a > 0) == (*b > 0)));
+        };
+        // The player's play button, the mark beside the current file or folder, and the title's arrow.
+        check(&|fb: Fb| pointer(fb, 30, 40, 8, 13, TEXT), [(30, 32), (30, 48), (43, 40)]);
+        check(&|fb: Fb| pointer(fb, 12, 64, 5, 8, TEXT), [(12, 59), (12, 69), (20, 64)]);
+        check(&|fb: Fb| chevron(fb, 50, 10, 5, TEXT), [(45, 10), (55, 10), (50, 15)]);
+    }
 }

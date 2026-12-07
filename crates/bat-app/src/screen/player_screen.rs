@@ -4,11 +4,11 @@
 use core::fmt;
 
 use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::{Circle, PrimitiveStyle, Rectangle, Triangle};
+use embedded_graphics::primitives::{Circle, PrimitiveStyle, Rectangle};
 
 use u8g2_fonts::FontRenderer;
 
-use super::{BODY, BODY_BOLD, CENTER, Fb, LEFT, RIGHT, SMALL, fill, fit, rounded, text, width};
+use super::{BODY, BODY_BOLD, CENTER, Fb, LEFT, RIGHT, SMALL, fill, fit, pointer, rounded, text, width};
 use crate::BatApp;
 use crate::layout::*;
 use crate::palette::*;
@@ -72,10 +72,7 @@ pub(super) fn bar(app: &BatApp, fb: Fb) {
         }
     } else {
         let colour = if player.transport() == Transport::Opening { TEXT_MUTED } else { TEXT };
-        let _ =
-            Triangle::new(Point::new(icon_x - 5, cy - 8), Point::new(icon_x - 5, cy + 8), Point::new(icon_x + 8, cy))
-                .into_styled(PrimitiveStyle::with_fill(colour))
-                .draw(fb);
+        pointer(fb, icon_x - 5, cy, 8, 13, colour);
     }
     let baseline = cy + 5;
     let Some(audio) = player.current_audio() else {
@@ -202,9 +199,7 @@ pub(super) fn folders(app: &BatApp, fb: Fb) {
         let current = player.is_root(row);
         let mut x = 12;
         if current {
-            let _ = Triangle::new(Point::new(12, y + 9), Point::new(12, y + 19), Point::new(20, y + 14))
-                .into_styled(PrimitiveStyle::with_fill(ACCENT))
-                .draw(fb);
+            pointer(fb, 12, y + 14, 5, 8, ACCENT);
             x = 26;
         }
         text(fb, &BODY_BOLD, name, x, y + 19, LEFT, if current { ACCENT } else { TEXT });
@@ -243,9 +238,7 @@ fn list_row(player: &Player, fb: Fb, e: &FileEntry, y: i32, highlighted: bool, c
     let name_colour = if playable { TEXT } else { TEXT_DIM };
     let mut x = 12;
     if current {
-        let _ = Triangle::new(Point::new(12, y + 9), Point::new(12, y + 19), Point::new(20, y + 14))
-            .into_styled(PrimitiveStyle::with_fill(ACCENT))
-            .draw(fb);
+        pointer(fb, 12, y + 14, 5, 8, ACCENT);
         x = 26;
     }
     // The name, cut short if it would reach the length.
