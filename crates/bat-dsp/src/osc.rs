@@ -7,6 +7,13 @@
 
 use core::f32::consts::TAU;
 
+/// Keeps the compiler from unrolling the loop that calls this, which on the X8 takes 2 to 4 times
+/// the room for a few percent less time. It takes no instructions of its own.
+#[inline(always)]
+pub(crate) fn do_not_unroll() {
+    core::hint::black_box(());
+}
+
 /// Samples between length corrections. Drift over this many f32 rotations is
 /// far below the 24-bit noise floor.
 const RENORM_INTERVAL: u32 = 256;
@@ -66,6 +73,30 @@ impl Nco {
             self.im *= g;
         }
         out
+    }
+
+    /// Add the cosines of the next `sum.len()` samples to `sum`.
+    #[inline(never)]
+    pub fn add_cos(&mut self, sum: &mut [f32]) {
+        // A copy, whose values stay in registers through the loop.
+        let mut nco = self.clone();
+        for v in sum {
+            *v += nco.tick().0;
+            do_not_unroll();
+        }
+        *self = nco;
+    }
+
+    /// The next `out.len()` values of [`tick`](Self::tick).
+    #[inline(never)]
+    pub fn fill(&mut self, out: &mut [(f32, f32)]) {
+        // A copy, whose values stay in registers through the loop.
+        let mut nco = self.clone();
+        for v in out {
+            *v = nco.tick();
+            do_not_unroll();
+        }
+        *self = nco;
     }
 }
 

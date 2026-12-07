@@ -12,7 +12,8 @@ estimates from the generated code and operation counts, not measurements.
 | Module | Type | What it does | CPU (estimate) |
 |---|---|---|---|
 | `heterodyne` | `Heterodyne` | Mixes the input with a local oscillator and low-passes it, so a call at f is heard at \|f − LO\|. Default cutoff 15 kHz. | 1 to 2% |
-| `heterodyne` | `HetComb<N>` | Up to N heterodynes mixed, LOs spaced across the band (default spacing 30 kHz). | 1 to 2% per LO |
+| `heterodyne` | `HetComb<N>` | Up to N heterodynes mixed, LOs spaced across the band (default spacing 30 kHz). A call at an LO comes out at 0 Hz, and one halfway between two LOs at 15 kHz. | 1 to 2%, plus a little per LO |
+| `sideband_comb` | `SidebandComb<P>` | Comb without those dead spots: hears everything from a lowest frequency up in bands 8 kHz wide, each heard at 1.5 to 9.5 kHz (single sideband, by Weaver's method). Where two bands meet, a call is heard as two notes. | 2 to 4%, however many bands |
 | `freq_div` | `FrequencyDivider` | Zero-crossing frequency division: a click (or square-wave step) every `division` cycles of the ultrasonic signal, so a call at f is heard at f / division. Also reports zero-crossing frequency points for an Anabat-style plot. | about 3% |
 | `time_expansion` | `TimeExpander` | Keeps a ring buffer in caller-provided storage; on a trigger, captures a window (default 50 ms before, 250 ms after) and plays it back slowed by a factor (default 10). | under 2% while playing |
 | `pitch_shift` | `PitchShifter` | Phase vocoder that divides frequencies by a factor (default 10, range 2 to 32) at real-time speed. 1024-point frames, hop 256, latency 1024 samples. | 11 to 16% |
@@ -59,6 +60,10 @@ maths uses the hardware FPU. Add the target once with
 
 ## Known limits
 
+- **`SidebandComb`:** a sweeping call jumps from 9.5 to 1.5 kHz at each band edge, and two
+  calls 8 kHz apart come out at the same pitch. A call within about 700 Hz of a band edge is heard as
+  two notes, the weaker one less than 20 dB down. The noise of all the bands adds up: with white noise, ten
+  bands are 4 dB noisier than a tuned heterodyne.
 - **Pitch shift:** fast FM calls (2 to 7 ms sweeps) keep their level on average,
   but a single call can come out 6 dB quieter to 3 dB louder, and the sweep is
   smeared by about ±2 bins. This is probably a limit of 1024-point frames.

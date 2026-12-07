@@ -8,7 +8,8 @@
 //! A comb runs several heterodynes on the same input, with LOs spread across
 //! the band, and mixes them, so calls anywhere in that band are audible without
 //! retuning. With the LOs spaced about 2 × the cutoff apart, the audible bands
-//! meet with little overlap.
+//! meet with little overlap. A call at an LO still comes out at 0 Hz, and one halfway between two LOs
+//! at the cutoff; [`SidebandComb`](crate::sideband_comb::SidebandComb) has neither of those gaps.
 //!
 //! The voices of a comb all use one low-pass. A filter is linear, so filtering each
 //! voice and adding the results gives the same sound as adding the oscillators and
@@ -23,10 +24,13 @@
 //! Defaults match Oversample: 15 kHz cutoff, 30 kHz comb spacing.
 
 use crate::biquad::Butterworth4;
-use crate::osc::Nco;
+use crate::osc::{Nco, do_not_unroll};
 
 pub const DEFAULT_CUTOFF_HZ: f32 = 15_000.0;
 pub const DEFAULT_COMB_SPACING_HZ: f32 = 30_000.0;
+
+/// Samples the comb works on at a time.
+const COMB_BLOCK: usize = 32;
 
 #[derive(Clone, Debug)]
 pub struct Heterodyne {
@@ -200,28 +204,9 @@ impl<const N: usize> HetComb<N> {
         self.lowpass[1] = self.lowpass[0];
     }
 
-    /// The active oscillators added together, for the next sample.
-    #[inline(always)]
-    fn next_lo(oscillators: &mut [Nco]) -> f32 {
-        let mut sum = 0.0;
-        for oscillator in oscillators {
-            sum += oscillator.tick().0;
-        }
-        sum
-    }
-
     pub fn process(&mut self, input: &[f32], output: &mut [f32]) {
         debug_assert_eq!(input.len(), output.len());
-        if self.active == 0 {
-            output.fill(0.0);
-            return;
-        }
-        let gain = self.out_gain / self.active as f32;
-        let oscillators = &mut self.oscillators[..self.active];
-        let lowpass = &mut self.lowpass[0];
-        for (o, &x) in output.iter_mut().zip(input) {
-            *o = lowpass.process_sample(x * Self::next_lo(oscillators)) * gain;
-        }
+        self.run(&[input], &mut [output]);
     }
 
     /// Both channels, with one set of oscillators. All four slices must have the same
@@ -229,20 +214,49 @@ impl<const N: usize> HetComb<N> {
     pub fn process_stereo(&mut self, left: &[f32], right: &[f32], out_left: &mut [f32], out_right: &mut [f32]) {
         debug_assert_eq!(left.len(), out_left.len());
         debug_assert_eq!(right.len(), out_right.len());
+        self.run(&[left, right], &mut [out_left, out_right]);
+    }
+
+    /// One function for one channel and for two: on the X8 the patch is about 1.2 KB larger with a
+    /// loop for each.
+    #[inline(never)]
+    fn run(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]]) {
         if self.active == 0 {
-            out_left.fill(0.0);
-            out_right.fill(0.0);
+            for output in outputs {
+                output.fill(0.0);
+            }
             return;
         }
         let gain = self.out_gain / self.active as f32;
         let oscillators = &mut self.oscillators[..self.active];
-        let [filter_left, filter_right] = &mut self.lowpass;
-        for (((ol, or), &l), &r) in out_left.iter_mut().zip(out_right.iter_mut()).zip(left).zip(right) {
-            let lo = Self::next_lo(oscillators);
-            *ol = filter_left.process_sample(l * lo) * gain;
-            *or = filter_right.process_sample(r * lo) * gain;
+        let frames = inputs.first().map_or(0, |x| x.len());
+        let mut start = 0;
+        while start < frames {
+            let end = frames.min(start + COMB_BLOCK);
+            // The active oscillators added together.
+            let mut lo = [0.0; COMB_BLOCK];
+            let lo = &mut lo[..end - start];
+            for oscillator in oscillators.iter_mut() {
+                oscillator.add_cos(lo);
+            }
+            for ((input, output), lowpass) in inputs.iter().zip(outputs.iter_mut()).zip(&mut self.lowpass) {
+                mix_and_filter(lowpass, lo, gain, &input[start..end], &mut output[start..end]);
+            }
+            start = end;
         }
     }
+}
+
+/// One channel of the comb.
+#[inline(never)]
+fn mix_and_filter(lowpass: &mut Butterworth4, lo: &[f32], gain: f32, input: &[f32], output: &mut [f32]) {
+    // A copy, whose values stay in registers through the loop.
+    let mut filter = *lowpass;
+    for ((o, &x), &lo) in output.iter_mut().zip(input).zip(lo) {
+        *o = filter.process_sample(x * lo) * gain;
+        do_not_unroll();
+    }
+    *lowpass = filter;
 }
 
 #[cfg(test)]

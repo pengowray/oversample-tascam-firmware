@@ -10,11 +10,11 @@ const BUTTERWORTH4_Q: [f32; 2] = [0.541_196_1, 1.306_563];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Biquad {
-    b0: f32,
+    pub(crate) b0: f32,
     b1: f32,
     b2: f32,
-    a1: f32,
-    a2: f32,
+    pub(crate) a1: f32,
+    pub(crate) a2: f32,
     z1: f32,
     z2: f32,
 }

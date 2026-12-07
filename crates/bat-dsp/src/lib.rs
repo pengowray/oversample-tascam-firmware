@@ -34,6 +34,7 @@ pub mod heterodyne;
 pub mod osc;
 pub mod pitch_shift;
 pub mod resample;
+pub mod sideband_comb;
 pub mod spectrum;
 pub mod time_expansion;
 pub mod wav;
