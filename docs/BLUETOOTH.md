@@ -356,5 +356,5 @@ sent again with an empty text when it closes. The words are only on the X8's scr
 6. With `Remote code` on: does TASCAM's app stop controlling the X8, does the page unlock with the
    code, and is the link locked again after a disconnect? Also straight after power-on, before a
    bat screen has been opened.
-7. The page's BROWSE: before trusting Delete, try it on a card that holds only files you can
-   lose. Which entry a number names was read from TASCAM's app, not seen on an X8.
+7. The page's BROWSE: does Delete remove the right file in a folder with many files? On 2026-12-07
+   it removed the second of two takes, then the one that was left, on an X8 with B302.

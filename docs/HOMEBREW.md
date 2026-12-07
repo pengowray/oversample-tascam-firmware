@@ -2363,10 +2363,15 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 70 test file: phone commands while the mix is muted (built 2026-12-07, not yet installed)
+## Step 70 test file: phone commands while the mix is muted (installed 2026-12-07)
 
 `work/patch77/#PortaX8_0302.203` (B302, SHA-256 `32a32aed…29b1fe7b`). This file is B301 (Step 69) plus one fix. All the
-checks in `tools/x8patch.py` pass, and two builds give the same file. **Not tested on the unit.**
+checks in `tools/x8patch.py` pass, and two builds give the same file.
+
+**On the unit (2026-12-07, from the phone page in Chrome on Linux).** Both checks below pass, with REC PAUSE on and the mix
+muted (the page's waterfall stood still between commands). COMB, FD, TE, 1:1 and HET each showed on the page 0.8 s
+after the press, COMB after 40 s stopped and HET after 70 s. `Set X8 clock`, after 75 s stopped, gave `X8 clock set.` in
+0.8 s, and the X8's clock matched the PC's then and 20 s later.
 
 - **The fault.** With `Listen to` on MANUAL's mix and REC PAUSE on, the mix is muted while the recorder is stopped, and the
   app stops processing its input. Over Bluetooth, a listening mode or set-clock command then had no result until
