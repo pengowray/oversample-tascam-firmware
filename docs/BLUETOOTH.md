@@ -263,7 +263,7 @@ both are refused as unknown.
 | 5 | Run from batteries on weak USB | |
 | 6 | Set the clock from all chimes | |
 | 7 | Phone remote (commands by sound) | |
-| 8 | Tune COMB | |
+| 8 | Older COMB (3 frequencies) | |
 | 9 | Faster return to high gain | |
 | 10 | High gain up to -1 dBFS | |
 | 11 | Backlight off when dimmed | |

@@ -2369,7 +2369,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 the checks in `tools/x8patch.py` pass, and two builds give the same file.
 
 - **The new COMB**, which hears all frequencies from Lowest bat call up without tuning. It has never run on a unit. The
-  older COMB is under `Tune COMB with the wheel`. See
+  older COMB is under `Tune COMB with the wheel`, which the next build calls `Older COMB (3 frequencies)`. See
   [COMB without dead spots](#comb-without-dead-spots-2026-12-07).
 - **Backlight off when dimmed is saved at power-off.** It uses bit 3 of byte 14 of the saved settings, which earlier builds
   wrote as 0, so the version of the saved settings stays 2. `Debug info` and `Freeze the screen` still reset.
@@ -5606,7 +5606,7 @@ the app, which always computes with 192 kHz.
   both ends on the waterfall, as they do for HET.
 - The wheel, and a tap or a drag on the waterfall, do nothing in COMB, as in 1:1. Lowest bat call moves the start of
   the bands.
-- SETTINGS > Sound > `Tune COMB with the wheel`, off by default, brings back the older COMB with its tuning. It is saved
+- SETTINGS > Sound > `Older COMB (3 frequencies)`, off by default, brings back the older COMB with its tuning. It is saved
   at power-off in bit 2 of byte 14 of the app's 16 bytes. Earlier builds leave the bit at 0 and ignore it, so the version of
   the bytes is still 2.
 - With the built-in speaker, the new COMB is never silenced. It plays sound up to about 10 kHz, and with Lowest bat call at
@@ -5641,7 +5641,7 @@ output, bit for bit, which made part of the room.
    species. Is every frequency audible, with no note that sinks to 0 Hz?
 2. **Lowest bat call.** Set it to 20 kHz. Does the line under the waterfall say `Covers 20 to 92 kHz`, with the dashed lines
    there?
-3. **The switch.** Turn on `Tune COMB with the wheel`. Does COMB tune with the wheel and the waterfall as before? Turn the X8 off
+3. **The switch.** Turn on `Older COMB (3 frequencies)` (`Tune COMB with the wheel` in B303). Does COMB tune with the wheel and the waterfall as before? Turn the X8 off
    and on. Is the switch still on?
 4. **Speaker.** With the built-in speaker, Lowest bat call at 14 kHz and Auto volume on, does COMB stay free of howling?
 5. **CPU test.** Run it in standby and while recording. What is `dsp` for `COMB stereo`, and is any input lost?

@@ -53,9 +53,9 @@ pub(super) const SPEAKER_STATE: [&str; 2] =
     ["Sound plays through headphones only", "Plays when no headphones are plugged in"];
 pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SETTINGS";
 /// On, COMB is the older one, which is tuned: see [`BatApp::tuned_comb`].
-pub(super) const TUNED_COMB_NAME: &str = "Tune COMB with the wheel";
+pub(super) const TUNED_COMB_NAME: &str = "Older COMB (3 frequencies)";
 pub(super) const TUNED_COMB_STATE: [&str; 2] =
-    ["Covers all frequencies from Lowest bat call up", "Plays calls near 3 frequencies, 30 kHz apart"];
+    ["COMB covers all frequencies from Lowest bat call up", "Tuned with the wheel. Frequencies are 30 kHz apart"];
 /// The X8 patch's answer to a USB supply under 1.5 A: POWER SOURCE SELECT to BATTERY, in place of
 /// the stock question whose No turns on POWER SAVE MODE (44.1 and 48 kHz only).
 pub(super) const POWER_NAME: &str = "Run from batteries on weak USB";

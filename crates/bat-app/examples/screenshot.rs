@@ -41,7 +41,7 @@
 //! `X8=recording`.
 //! `SPEAKER=on` says the host plays through its speaker, for the main screen's notice in 1:1 and
 //! the Record page's switch; `SPEAKER=hostoff` and `SPEAKER=switchoff` show that switch's other lines.
-//! `TUNED_COMB=on` turns Tune COMB with the wheel on, for the Sound page and the main screen in COMB.
+//! `TUNED_COMB=on` turns Older COMB (3 frequencies) on, for the Sound page and the main screen in COMB.
 //! `REC_READY=off` shows MANUAL's MASTER with REC READY off, for the settings screen's MIX file row.
 //! `TAKE_MIX=on` or `TAKE_MIX=off` says whether the take being recorded has a MIX file, for the CPU
 //! test.
