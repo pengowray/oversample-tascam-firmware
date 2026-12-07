@@ -1,7 +1,8 @@
 //! Bat commands over Bluetooth, for a phone connected through the AK-BT1 adapter
 //! (docs/BLUETOOTH.md). The stock firmware reads the phone's packets in task 1 and refuses a
 //! settings message whose number it does not know. `bluetooth_hook` replaces that refusal's call
-//! and answers numbers of its own. Not run on a unit: no AK-BT1 has been tried.
+//! and answers numbers of its own. B298 has been used with an AK-BT1: the lock, the status and the
+//! stock messages.
 //!
 //! The link has no pairing, so with the Remote code switch on the patch locks it:
 //! `bluetooth_gate_hook` drops every packet from the phone until one unlocks the link with a
@@ -12,13 +13,13 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
-    COMMAND, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, PACKET_BYTES, SET, SETTINGS_CLASS, STATUS,
-    STREAM, UNLOCK, gate,
+    COMMAND, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, PACKET_BYTES, SCREEN, SET, SETTINGS_CLASS,
+    STATUS, STREAM, UNLOCK, gate, presses_play,
 };
 use x8_patch::phone_stream::{JOINED, ROWS, join};
 
-use super::state::{BAT_ACTIVE, PLAYBACK};
-use super::{Slot, patch_build, stock};
+use super::state::{BAT_ACTIVE, BLOCKS, LAUNCHING, PLAYBACK};
+use super::{Slot, blocks_per_second, patch_build, stock};
 
 /// The kind of a packet from the X8.
 const FROM_X8: u8 = 0x20;
@@ -58,6 +59,18 @@ fn link_code() -> Option<[u8; 6]> {
     (on != 0).then_some([a, b, c, d, e, f])
 }
 
+// A press of PLAY came from the phone, and when. Written by the Bluetooth task before the stock
+// code turns the press into a key message; taken by task 1 with the key message.
+static PLAY_PRESSED: AtomicBool = AtomicBool::new(false);
+static PLAY_AT: AtomicU32 = AtomicU32::new(0);
+
+/// Whether the PLAY key message being handled came from the phone (task 1). A press that the
+/// stock code dropped is forgotten after a second, so it is not taken for a later press of the
+/// X8's own button.
+pub(super) fn play_from_phone() -> bool {
+    PLAY_PRESSED.swap(false, Relaxed) && BLOCKS.load(Relaxed).wrapping_sub(PLAY_AT.load(Relaxed)) < blocks_per_second()
+}
+
 /// Replaces the Bluetooth task's call to the packet reader (`FUN_80d90d58(buffer, length, 1)`).
 /// While the link is locked, only a status get and an unlock are let through, each as the first
 /// packet of a write and without what follows it. An unlock's result goes into its offset 6,
@@ -77,6 +90,11 @@ pub(super) unsafe extern "C" fn bluetooth_gate_hook(buffer: usize, length: usize
             Gate::First => length = PACKET_BYTES,
             Gate::Drop => return 0,
         }
+    }
+    // SAFETY: the Bluetooth task's buffer of decoded bytes, `length` long.
+    if presses_play(unsafe { core::slice::from_raw_parts(buffer as *const u8, length) }) {
+        PLAY_AT.store(BLOCKS.load(Relaxed), Relaxed);
+        PLAY_PRESSED.store(true, Relaxed);
     }
     // SAFETY: the stock function this call went to, with its arguments.
     let read: super::Handler = unsafe { core::mem::transmute(stock::REMOTE_READ) };
@@ -247,9 +265,13 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
         let reply = match (bytes[3], bytes[1]) {
             (STATUS, GET) => {
                 // Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: a code is needed.
+                // Bit 3: BAT PLAYBACK is open.
                 let coded = link_code().is_some();
-                let flags =
-                    detector_open() as u32 | ((coded && !UNLOCKED.load(Relaxed)) as u32) << 1 | (coded as u32) << 2;
+                let playback = BAT_ACTIVE.load(Relaxed) && PLAYBACK.load(Relaxed);
+                let flags = detector_open() as u32
+                    | ((coded && !UNLOCKED.load(Relaxed)) as u32) << 1
+                    | (coded as u32) << 2
+                    | (playback as u32) << 3;
                 Some([patch_build() << 16 | flags << 8 | MODE.load(Relaxed), REPORT.load(Relaxed)])
             }
             (COMMAND, SET) => {
@@ -269,6 +291,20 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
             (UNLOCK, SET) => Some([(NO_CODE_NEEDED as u32) << 24, 0]),
             (STREAM, SET) => {
                 STREAMS.store(words[0] >> 24, Relaxed);
+                Some(words)
+            }
+            // 1: BAT DETECTOR, in MANUAL. 0: MANUAL's own screen. The phone opens MANUAL itself,
+            // with the stock message, when another app is open.
+            (SCREEN, SET) => {
+                let detector = bytes[4] == 1;
+                if BAT_ACTIVE.load(Relaxed) && detector_open() != detector {
+                    super::screen::close_bat_screen();
+                }
+                if !detector {
+                    LAUNCHING.store(false, Relaxed);
+                } else if !BAT_ACTIVE.load(Relaxed) {
+                    super::launcher::launch(false);
+                }
                 Some(words)
             }
             (LOCATION, SET) => {

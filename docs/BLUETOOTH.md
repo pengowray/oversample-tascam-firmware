@@ -1,12 +1,16 @@
 # Bluetooth remote: the AK-BT1 adapter
 
-How a phone controls the X8 through TASCAM's optional AK-BT1 Bluetooth adapter, and the three
+How a phone controls the X8 through TASCAM's optional AK-BT1 Bluetooth adapter, and the
 messages the bat firmware adds (from B298).
 
 **Status, 3 December 2026.** Everything here was read from firmware V2.03 and from u-blox's
 documents, and checked against TASCAM's Portacapture Control app for Android (version 2.0.0),
-whose code was read but not run. None of it has been tried: the owner did not have an AK-BT1
-when this was written. The evidence for each statement,
+whose code was read but not run.
+
+**Tried, 7 December 2026**, with an AK-BT1 and B298 on the X8, from the phone page in Chrome on
+Linux (and Chrome on Android): connecting, the lock, the status, settings both ways, opening apps,
+REC and HOME, the file list, making a file the current one, and the X8's pop-up texts. Not tried:
+PLAY, deleting a file, and TASCAM's own app. The evidence for each statement,
 with function addresses, is in the working notes in [bluetooth/](bluetooth/):
 [link.md](bluetooth/link.md), [messages.md](bluetooth/messages.md),
 [settings.md](bluetooth/settings.md) and, for what the app does, [app.md](bluetooth/app.md).
@@ -79,7 +83,7 @@ and 4 more to ignore.
   or 9 on USB power.
 - **Text.** UTF-16, low byte first.
 - **Transport state byte.** 0x10 stopped, 0x11 playing, 0x12 paused (a guess), 0x13 and 0x14
-  searching forward and back, 0x81 record standby, 0x82 recording, 0x88 to 0x8A the recording
+  searching forward and back, 0x81 recording, 0x82 record standby, 0x88 to 0x8A the recording
   guide's pages.
 - **No screen picture.** No packet carries one. TASCAM's app draws its own screens from these
   packets, so it cannot show a bat screen.
@@ -125,10 +129,10 @@ The ones a remote needs most:
 
 ## The bat messages (from B298)
 
-Six settings-class messages with numbers the stock firmware does not use, and one payload
+Seven settings-class messages with numbers the stock firmware does not use, and one payload
 packet. Three carry the phone remote's commands ([PHONE_REMOTE.md](PHONE_REMOTE.md)) without
-sound, one unlocks the link with the remote code, and the rest send detections and the waterfall
-to the phone. The `Phone remote` switch does not need to be on. BAT DETECTOR must be open
+sound, one unlocks the link with the remote code, one opens BAT DETECTOR or MANUAL (from B301), and the
+rest send detections and the waterfall to the phone. The `Phone remote` switch does not need to be on. BAT DETECTOR must be open
 for a command to be carried out.
 
 On stock firmware and on bat firmware before B298, the X8 refuses the ones a phone sends as
@@ -175,7 +179,7 @@ The reply has kind 0x20 and:
 | Offset | Bytes | Content |
 |---|---|---|
 | 6 | 2 | Bat firmware build number, such as 298 |
-| 8 | 1 | Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: this X8 needs the remote code |
+| 8 | 1 | Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: this X8 needs the remote code. Bit 3 (from B301): BAT PLAYBACK is open |
 | 9 | 1 | Listening mode now: 1 HET, 2 COMB, 3 FD, 4 TE, 5 PITCH, 6 1:1. 0 before BAT DETECTOR has been opened |
 | 10 | 1 | The latest command's result (table below), 0 when there has been none |
 | 11 | 1 | A count of results, which goes up by 1 with each and wraps at 256 |
@@ -228,6 +232,22 @@ Sent once for each detection that BAT DETECTOR marks, with kind 0x20:
 | 11 | 1 | Kind: 0 tone, 1 broadband, 2 too low, 3 audible, 4 single, 5 bat call |
 | 12 | 2 | Length in samples divided by 16 (at 192 kHz, 12 for each ms) |
 
+### 0x4246, set: BAT DETECTOR or MANUAL (from B301)
+
+Offset 6 is 1 for BAT DETECTOR, or 0 for MANUAL's own screen. The reply is the same packet with
+kind 0x20. BAT DETECTOR runs over MANUAL, so when another app is open the phone sends the stock
+message that opens MANUAL (0x0D04 with 2) after this one, in the same write. With 1, the bat screen
+opens once MANUAL is open, as after a tap on the BAT DETECTOR tile, or half a second later when
+MANUAL was open already. B298 to B300 refuse this message as unknown.
+
+### PLAY from the phone (button 0x09)
+
+On the X8, PLAY in BAT DETECTOR switches between the bat screen and MANUAL's. B298 to B300 do the
+same for a PLAY press from the phone. From B301 a press from the phone plays MANUAL's current file:
+the bat screen closes, and MANUAL is then an ordinary MANUAL, where the X8's own PLAY button pauses
+the file. During a take or in record standby, PLAY from the phone does nothing. In BAT PLAYBACK it
+plays and pauses, as the X8's button does.
+
 ### Class 0xF0, command 0xB0, from the X8: the waterfall
 
 A payload packet with kind 0x20, sent about 6 times a second: about 1.3 kB a second.
@@ -275,7 +295,7 @@ can get.
 ### How the firmware does it
 
 - The stock settings handler `FUN_80d96f68` ends with a call that refuses a message
-  (`FUN_80d941d0`, `bl` at 0x80D9ACEA). `bluetooth_hook` replaces that call. It answers the four
+  (`FUN_80d941d0`, `bl` at 0x80D9ACEA). `bluetooth_hook` replaces that call. It answers the bat
   numbers and passes every other refusal on.
 - `bluetooth_gate_hook` replaces the Bluetooth task's call to the packet reader (`bl` at
   0x80DE1534) and drops frames while the link is locked. `x8_patch::link_lock` decides, and has
@@ -301,21 +321,30 @@ on computers. iPhones have no Web Bluetooth, so they keep using sound.
 
 ## Not known yet
 
-- Whether the adapter itself asks for pairing. TASCAM's app makes no pairing call.
-- Whether a message with an unused number reaches the refusal call that the hook replaces. The
-  decompiled handler says so; no unit has shown it.
+- Whether the adapter itself asks for pairing. TASCAM's app makes no pairing call, and the phone
+  page connects without one of its own.
 - What the X8 does when its keep-alive goes unanswered, and the largest write the adapter takes.
 - Names for some of the 146 settings (the app's code names about 110), and a message for the
   headphone volume.
 
-## First checks when an AK-BT1 arrives
+## Pop-ups
 
-1. Does the phone page find "Portacapture X8" and connect? Does the phone ask to pair?
-   Check this with `Remote code` off first.
-2. On stock firmware or any bat build: do REC, HOME and MARK from the page act, and do the state,
-   counter and meters follow the X8?
-3. On B298, with BAT DETECTOR open: does the status give build 298, and does each command give
-   its result?
+When a pop-up opens on the X8's screen, the X8 sends its number as ASCII text in a class 0xF0 packet:
+command 0x33 for a caution, 0x34 for an error and 0x39 for a question. An error or a question is
+sent again with an empty text when it closes. The words are only on the X8's screen:
+
+| Text | On the screen | Seen |
+|---|---|---|
+| `ERROR 7` | non supported | Opening a 192 kHz float take in POCKET STUDIO |
+| `ERROR 33` | no master track | REC in ASMR, MUSIC, VOICE or FIELD with the master track off |
+| `CAUTION 12` | No Armed Track | REC in a new POCKET STUDIO project |
+| `CONFIRM 1` | The phantom power question | Opening MANUAL with phantom power stored |
+
+## Checks still to do
+
+1. REC PAUSE off, and the recording guide: which states does one press of REC give?
+2. Does MARK from the page mark the take?
+3. With BAT DETECTOR open: does each bat command give its result?
 4. With BAT DETECTOR closed: is a command answered with 0, and does TASCAM's own app still work
    as before?
 5. With the page showing the waterfall: does it keep up, do bat calls show, and do the X8's

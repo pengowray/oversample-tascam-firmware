@@ -166,8 +166,8 @@ The app stores the byte as `SHOME_STATUS` and a group as `SHOME_STATUS2`:
 | 0x13 | 2 | forward search (`KEY_FFSEARCH` while playing) |
 | 0x14 | 2 | backward search (`KEY_REWSEARCH` while playing) |
 | 0x15, 0x16 | 2 | not named |
-| 0x81 | 1, recording | record standby |
-| 0x82 | 1 | recording |
+| 0x81 | 1, recording | recording (seen on an X8, 2026-12-07: the counter runs) |
+| 0x82 | 1 | record standby (seen on an X8 after the first press of REC with REC PAUSE on) |
 | 0x88, 0x89, 0x8A | 1 | the app shows the recording guide's page 1, 2, 3 (`setRecGuide`). Whether the X8 is writing a take in these states is not shown by the app |
 | anything else | 0 | |
 

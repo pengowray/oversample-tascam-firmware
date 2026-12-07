@@ -98,7 +98,7 @@ fn wheel_and_taps_change_the_heterodyne_frequency() {
     app.wheel(4);
     assert_eq!(app.het_lo_hz(), 47_000.0);
     app.wheel(-1000);
-    assert_eq!(app.het_lo_hz(), 15_000.0);
+    assert_eq!(app.het_lo_hz(), 16_000.0);
     // A tap at the vertical middle of the waterfall (0 to 96 kHz) is about 48 kHz.
     app.touch(layout::WF_X + 10, layout::WF_Y + layout::WF_H as i32 / 2);
     assert!((app.het_lo_hz() - 48_000.0).abs() <= 500.0, "{}", app.het_lo_hz());
@@ -196,7 +196,24 @@ fn dragging_the_comb_past_its_end_keeps_the_same_lo_under_the_finger() {
         assert!(app.comb_first_hz <= last, "comb moved up to {} at {hz} Hz", app.comb_first_hz);
         last = app.comb_first_hz;
     }
-    assert_eq!(app.comb_first_hz, 15_000.0);
+    assert_eq!(app.comb_first_hz, 16_000.0);
+}
+
+#[test]
+fn the_lowest_bat_call_is_the_lowest_tuning() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.change_setting(Setting::LowestBatCall, -1);
+    app.set_mode(Mode::Het);
+    app.wheel(-1000);
+    app.set_mode(Mode::Comb);
+    app.wheel(-1000);
+    assert_eq!((app.het_lo_hz(), app.comb_first_hz), (14_000.0, 14_000.0));
+    // Raising the limit to 25 kHz moves both tunings up to it, and lowering it leaves them.
+    app.change_setting(Setting::LowestBatCall, 10);
+    assert_eq!((app.het_lo_hz(), app.comb_first_hz), (25_000.0, 25_000.0));
+    app.change_setting(Setting::LowestBatCall, -10);
+    assert_eq!((app.het_lo_hz(), app.comb_first_hz), (25_000.0, 25_000.0));
 }
 
 #[test]

@@ -8,7 +8,7 @@ use super::screen::{close_bat_screen, draw_status_strip, enter_work, follow_app,
 use super::state::{
     ACTION_HOME, ACTION_MARK, ACTION_PLAY, ACTION_WHEEL, ACTIONS, ACTIONS_READ, ACTIONS_WRITE, AUDIO_INSTALLED,
     AUDIO_NOT_TRIED, AUDIO_STATE, BAT_ACTIVE, BLOCKS, CALLS, CALLS_AT_SECOND, CALLS_PER_S, DRAGGING, LAST_EVENT,
-    LAST_SECOND, PENDING, PLAYBACK, QT_PRESSED, SCREEN_APP, TOUCH_DOWN, TOUCH_DOWN_AT, TOUCH_HELD, TOUCH_READ,
+    LAST_SECOND, NO_APP, PENDING, PLAYBACK, QT_PRESSED, SCREEN_APP, TOUCH_DOWN, TOUCH_DOWN_AT, TOUCH_HELD, TOUCH_READ,
     TOUCH_WRITE, TOUCHED_SINCE_RENDER, TOUCHES, WORK_ENTER,
 };
 use super::task::{on_patch_stack, task_running, tick_work};
@@ -208,6 +208,23 @@ unsafe fn handle_message(msg: usize, via: Via) {
         // not record: REC is kept from it.
         (stock::KIND_BUTTON, stock::REC) if PLAYBACK.load(Relaxed) && SCREEN_APP.load(Relaxed) == app_byte() as u32 => {
             swallow_button();
+        }
+        // PLAY on the phone page plays MANUAL's current file: the bat screen closes and MANUAL is
+        // an ordinary MANUAL again, so that the X8's own PLAY button then pauses the file. The
+        // phone has its own buttons for BAT DETECTOR and MANUAL. During a take it does nothing.
+        (stock::KIND_BUTTON, stock::PLAY)
+            if !(active && PLAYBACK.load(Relaxed))
+                && SCREEN_APP.load(Relaxed) == app_byte() as u32
+                && super::bluetooth::play_from_phone() =>
+        {
+            if read_byte(stock::TRANSPORT) != 0 {
+                swallow_button();
+            } else {
+                if active {
+                    close_bat_screen();
+                }
+                SCREEN_APP.store(NO_APP, Relaxed);
+            }
         }
         (stock::KIND_BUTTON, stock::PLAY) if SCREEN_APP.load(Relaxed) == app_byte() as u32 => {
             swallow_button();

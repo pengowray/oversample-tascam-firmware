@@ -515,8 +515,8 @@ sum of the payload bytes where the sender computes one.
 | 0x12 | 0x69 when the previous state was not 0x82, or the recorder is in state 5 after 6 | guess: pause |
 | 0x13, 0x14 | 0x6B, 0x6C | guess: search forward and back |
 | 0x15, 0x16 | 0x6D, 0x6E from other states | not named |
-| 0x81 | 0x67 | record standby (recording.md lists 0x81 and 0x82 as standby and recording) |
-| 0x82 | 0x68 | recording |
+| 0x81 | 0x67 | recording (seen on an X8, 2026-12-07; recording.md has 0x81 and 0x82 the wrong way round) |
+| 0x82 | 0x68 | record standby (seen on an X8, 2026-12-07) |
 | 0x88, 0x89, 0x8A | 0x68 with recorder states 9, 10, 11 | the app-specific record states |
 | 0x83, 0x84 | 0x6F, 0x70 | not named; the counter is computed differently in these two |
 

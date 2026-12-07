@@ -2363,6 +2363,36 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 69 test file: lowest tuning, and PLAY from the phone (built 2026-12-07, not yet installed)
+
+`work/patch76/#PortaX8_0301.203` (B301, SHA-256 `05a19f64…af8b4efa`). This file is B300 (Step 68) plus the changes
+below; the checks of Steps 50 to 68 still apply. All the checks in `tools/x8patch.py` pass, and two builds give the
+same file. **Not tested on the unit.**
+
+- **Lowest tuning.** HET, and COMB's lowest tuning, go down to `Lowest bat call` (14, 16, 18, 20 or 25 kHz) in place of
+  a fixed 15 kHz. Raising `Lowest bat call` moves a lower tuning up to it.
+- **PLAY over Bluetooth** plays MANUAL's current file. It no longer switches between BAT DETECTOR and MANUAL, which
+  the X8's own PLAY button still does.
+- **BAT DETECTOR and MANUAL over Bluetooth** are a message of their own (0x4246), and the status says when BAT PLAYBACK
+  is open ([BLUETOOTH.md](BLUETOOTH.md#0x4246-set-bat-detector-or-manual-from-b301)).
+- **No new hook.** `bluetooth_gate_hook` notes a press of PLAY from the phone, for task 1's key hook.
+
+**Memory.** Patch region free: 976 bytes. DTCM free: 1,924 bytes. ITCM free: 6,592 bytes.
+
+**What to check.**
+
+1. **Lowest tuning.** `Lowest bat call` at 16 kHz: turn the wheel down in HET and in COMB. Both stop at 16 kHz. Set
+   25 kHz: both tunings move up to 25 kHz.
+2. **BAT DETECTOR from the phone.** From the LAUNCHER, from PODCAST and from MANUAL: press `BAT DETECTOR` on the
+   phone page. Does it open, and does it play sound? If the phantom power question comes up, does BAT DETECTOR open
+   after the answer?
+3. **MANUAL from the phone,** with BAT DETECTOR open, with BAT PLAYBACK open, and from the LAUNCHER. During a take in
+   BAT DETECTOR, press `MANUAL` and then `BAT DETECTOR`: the take should go on.
+4. **PLAY from the phone** in BAT DETECTOR, stopped: the screen changes to MANUAL and its current file plays. PLAY on
+   the X8 then pauses it. During a take, PLAY from the phone does nothing.
+5. **While the file plays,** press `BAT DETECTOR` on the phone page. The file stops, and BAT DETECTOR plays the mics.
+6. **PLAY on the X8** in BAT DETECTOR still switches between the two screens.
+
 ## Step 68 test file: low gain on the meters (built 2026-12-05, not yet installed)
 
 `work/patch75/#PortaX8_0300.203` (B300, SHA-256 `78f0c3eb…fad5021c`). This file is B299 (Step 67) plus one change;
@@ -4433,7 +4463,7 @@ it when the take is opened. Ranges are from the mixer's range table at 0x81927F9
 | 0x04 | 4 | The take's length in whole seconds (frames / sample rate) | `260430_0070` has 157, and 157.7 s of audio | `FUN_80db2102` |
 | 0x08 | 1 | The app that recorded it (settings + 0x214): 1 ASMR, 2 MANUAL, 3 MUSIC, 4 VOICE, 5 FIELD, 6 PODCAST, 9 POCKET STUDIO (`work/notes/launcher.md`) | 2 in 126 files, 5 in one (its only file is a stereo master); 9 for apps 9 to 11 | |
 | 0x09 | 1 | DUAL REC (settings + 0x215): 3 OFF, 1 ON. Message 0x104 sets it, with settings + 0x1D6 = 1 for FLOAT and 0 for MP3. With 1, the writer saves the same 268 bytes again as `<name>F.bin` (FLOAT) or `<name>M.bin` (MP3), formats at 0x813BC220 and 0x813BC228. The code also tests for 0, which no setting writes. Overdub saves this byte, sets it to 3 and restores it | 3 in all files | `FUN_80dc42e4`, `FUN_80db2102` |
-| 0x0A | 1 | Settings + 0x216, message 0xFFD, range 0 to 8 (entry 0x26 at 0x81969224). The DSP reads bit 0 in VOICE and bit 1 in MUSIC (send gain 0 or 1.0 for channels 3 and 4, state + 0x1B0 + 0x94), and bit 2 in PODCAST (state + 0x62C). The screen setting was not found | 0 in all files | `FUN_00015f50`, `FUN_000161d8`, `FUN_00017578` |
+| 0x0A | 1 | Settings + 0x216, message 0xFFD, range 0 to 8 (entry 0x26 at 0x81969224). The DSP reads bit 0 in VOICE and bit 1 in MUSIC (send gain 0 or 1.0 for channels 3 and 4, state + 0x1B0 + 0x94), and bit 2 in PODCAST (state + 0x62C). Very likely USB MIX MINUS in PODCAST ([settings.md](bluetooth/settings.md), message 0xFFD). Not yet checked in a file | 0 in all files | `FUN_00015f50`, `FUN_000161d8`, `FUN_00017578` |
 | 0x0B | 1 | Settings + 0x217. No load or store uses this offset on the settings record; it is only copied with its neighbours | 0 | |
 | 0x0C | 1 | MS DECODE (settings + 0x218) | 0 OFF, 1 TRACK 1-2, 2 TRACK 3-4, 3 TRACK 5-6 (the manual's names) | `FUN_00016c70` |
 | 0x0D | 1 | MS decode width (settings + 0x219, message 0xC05) | 0 to 100, default 50. Indexes the mid gain table, and 100 less it the side gain table | `FUN_00016df2` |
@@ -4450,7 +4480,7 @@ it when the take is opened. Ranges are from the mixer's range table at 0x81927F9
 | 0x32 | 1 | SOLO (AFL) on or off: settings + 0x23E, message 0xFFE (range entry 0x1B). The handler passes it with the soloed track (range entry 0x1A, 0 to 9, not saved) to `FUN_00016d38`, which sets DSP + 0x62A and + 0x62B and builds the solo mix at state + 0x378. On screens 7 and 11 (DSP + 0x625) it solos only while the flag is 1; on other screens it solos any chosen track. `FUN_00016d1a` sends the monitor to that mix on screens 7 and 11 only in apps 2, 6 and 9. The V2.00 addendum puts SOLO on INPUT SETTINGS and MIXER SETTINGS in MANUAL and PODCAST | 0 in 86 files, 1 in 41: every take from 260204_0002 to 260218_0046, so it persists between takes | `FUN_00016d38`, `FUN_00016d1a` |
 | 0x33 | 1 | Settings + 0x23F. Only copied, as 0x0B | 0 | |
 | 0x34 | 3 | Not written | 0 | |
-| 0x37 | 1 | One byte and two 32-bit words (0x38, 0x3C). In apps 9 to 11 the byte comes from the writer's state and the words from the first two words of file slot 0 at 0x81CB7A48 (slots are 0x214 bytes; word 0x1D is the frame count). Otherwise kept from the project that was open, or 0. Not named | 0 in all files | `FUN_80db2102` |
+| 0x37 | 1 | One byte and two 32-bit words (0x38, 0x3C). In apps 9 to 11 the byte comes from the writer's state and the words from the first two words of file slot 0 at 0x81CB7A48 (slots are 0x214 bytes; word 0x1D is the frame count). Otherwise kept from the project that was open, or 0. The words are very likely the punch IN and OUT points: on an X8 (2026-12-07), opening two POCKET STUDIO projects in turn brought back each one's own points. Their unit, and the byte at 0x37, are not known | 0 in all files | `FUN_80db2102` |
 | 0x40 + 0x20 × n, n = 0 to 5 | 0x20 | The 4-band EQ of track n + 1: bands at + 0, + 4, + 8 and + 0xC, then 16 bytes of 0 | The defaults in all files. Saved from settings + 0xAF4 only in apps 9 to 11; a track's EQ is also at settings + 0x40 + 0x20 × track | `FUN_80da7764` (defaults), `FUN_80dbe324`, `FUN_00029998` |
 | band + 0 | 1 | Frequency, an index into the table of 64 at 0x30AB8 (32 Hz to 18 kHz). Band 4 counts from the table's 33rd entry | Default 16 in bands 1 and 4, 32 in bands 2 and 3: 400 Hz, 1.7 kHz, 1.7 kHz and 5.5 kHz | `FUN_00029998`, value kind 0 |
 | band + 1 | 1 | Gain, an index into the table at 0x31084: 0 to 24 for -12 to 12 dB | Default 12, 0 dB | value kind 1 |

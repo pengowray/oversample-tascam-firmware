@@ -5,7 +5,7 @@ use chime::format::{REMOTE_CODE_DIGITS, remote_check};
 
 /// The packet class of settings messages, whose number is 16 bits.
 pub const SETTINGS_CLASS: u8 = 0x30;
-/// The high byte of the bat message numbers, 0x4240 to 0x4245. The low bytes:
+/// The high byte of the bat message numbers, 0x4240 to 0x4246. The low bytes:
 pub const NUMBER_HIGH: u8 = 0x42;
 pub const STATUS: u8 = 0x40;
 pub const COMMAND: u8 = 0x41;
@@ -13,6 +13,10 @@ pub const LOCATION: u8 = 0x42;
 pub const UNLOCK: u8 = 0x43;
 pub const STREAM: u8 = 0x44;
 pub const DETECTION: u8 = 0x45;
+pub const SCREEN: u8 = 0x46;
+/// The class of button presses, whose button number is 16 bits, and the PLAY button's number.
+pub const BUTTON_CLASS: u8 = 0x10;
+pub const BUTTON_PLAY: u8 = 0x09;
 pub const SET: u8 = b'A';
 pub const GET: u8 = b'B';
 /// The version and command bytes that an unlock's check is made with. No chime has this command
@@ -68,6 +72,11 @@ pub fn gate(code: &[u8; REMOTE_CODE_DIGITS], frame: &mut [u8], unlocked: &mut bo
     }
 }
 
+/// Whether a frame starts with a press of PLAY.
+pub fn presses_play(frame: &[u8]) -> bool {
+    frame.starts_with(&[b'D', b'R', BUTTON_CLASS, SET, 0, BUTTON_PLAY])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +94,15 @@ mod tests {
 
     fn button() -> Vec<u8> {
         vec![b'D', b'R', 0x10, SET, 0, 0x0b, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+
+    #[test]
+    fn only_a_play_press_is_one() {
+        let mut press = button();
+        assert!(!presses_play(&press));
+        press[5] = BUTTON_PLAY;
+        assert!(presses_play(&press));
+        assert!(!presses_play(&press[..5]));
     }
 
     /// The same packet as in the phone page's test (batchi-chime, tools/test_x8_bt.mjs).

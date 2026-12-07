@@ -43,6 +43,17 @@ fn bat_tile(slot: usize) -> Option<usize> {
     }
 }
 
+/// Have task 1 put a bat screen over MANUAL once MANUAL is open: BAT PLAYBACK or BAT DETECTOR.
+/// The caller opens MANUAL (the Qt task for a tile, the phone for a Bluetooth message).
+#[inline(never)]
+pub(super) fn launch(playback: bool) {
+    PLAYBACK.store(playback, Relaxed);
+    LAUNCH_FROM.store(app_byte() as u32, Relaxed);
+    LAUNCH_AT.store(BLOCKS.load(Relaxed), Relaxed);
+    PLAYBACK_OPENING.store(playback, Release);
+    LAUNCHING.store(true, Release);
+}
+
 /// Replaces the USER SETTINGS 2 and 3 tiles' tail call that loads a preset
 /// (on the Qt task, with r0 = bridge and r1 = the slot): opens MANUAL, as
 /// its own tile does, so the C core runs a recording app, and has task 1 put
@@ -53,11 +64,7 @@ pub(super) unsafe extern "C" fn tile_hook(bridge: usize, slot: usize, c: usize, 
         let load: Handler = unsafe { core::mem::transmute(stock::LOAD_USER_SETTINGS) };
         return unsafe { load(bridge, slot, c, d) };
     };
-    PLAYBACK.store(tile == 1, Relaxed);
-    LAUNCH_FROM.store(app_byte() as u32, Relaxed);
-    LAUNCH_AT.store(BLOCKS.load(Relaxed), Relaxed);
-    PLAYBACK_OPENING.store(tile == 1, Release);
-    LAUNCHING.store(true, Release);
+    launch(tile == 1);
     // SAFETY: the bridge setter, called as the MANUAL tile calls it.
     let set: Handler = unsafe { core::mem::transmute(stock::BRIDGE_SET) };
     unsafe { set(bridge, stock::APP_PROPERTY, stock::QT_MANUAL, 0) }

@@ -226,7 +226,7 @@ is copied to the other track of the pair unless the row says otherwise.
 | 0x0FF8 | MUSIC app preset | 0 to 9 | + 0x1E4 | any | matched | `launcher.md` (medium); `FUN_80df86fc` entry 4 |
 | 0x0FF9 | FIELD app preset | 0 to 7; `launcher.md` has 0 none, 1 CITY, 2 NATURE, 3 VEHICLE, 4 BIRD | + 0x1E5 | any | matched | `launcher.md` (medium); entry 5 |
 | 0x0F00 | Guess: MANUAL's recording guide | 0 off, 1 on | + 0x196 | any | guess | `recording.md`: REC from stop enters transports 9 to 11 when + 0x196 is 1; default 1; the screen item was not found |
-| 0x0FFD | | 0 to 8, bits | + 0x216 | any | none | HOMEBREW: bit 0 VOICE, bit 1 MUSIC, bit 2 PODCAST; USB MIX MINUS is one candidate for bit 2 |
+| 0x0FFD | USB MIX MINUS (PODCAST), very likely | 0 to 8, bits; 4 sets it in PODCAST | + 0x216 | any | matched | TASCAM's app calls it `SWEB_MEETING`. HOMEBREW: bit 0 VOICE, bit 1 MUSIC, bit 2 PODCAST. With it on, REVERB SOURCE moved off MIX on an X8 (2026-12-07), as the V1.30 addendum says USB MIX MINUS does |
 
 ## METRONOME
 
@@ -280,12 +280,12 @@ The reference manual (V2.00) does not cover this app.
 |---|---|---|---|---|---|---|
 | 0x0FFC | overdub | 0 off, 1 on | + 0x265 | any | matched | HOMEBREW: overdub saves and restores the DUAL REC byte; the 0xB00 handler tests + 0x265 |
 | 0x2005 | track EQ bands in apps 9 to 11 | as 0x0FFB | + 0xAF4 + track x 0x10 + band x 4 + part | any | confirmed | HOMEBREW |
-| 0x2004 | Guess: set the IN or OUT point at the current position | argument 2 = 0: argument 1 = 0 sets IN, other sets OUT (pop-up 4 when the points are too close). Argument 2 not 0 with argument 1 = 0 clears both. The reply is class 0x20 command 0x16 | | any | guess | `FUN_80daeb68`, `FUN_80d9fa1a` |
-| 0x0FFF | | 0 or 1 | + 0xAE6 | I, S, worker idle, a card | none | worker job 0x55 |
-| 0x2000 | | 0 or 1 | + 0x240, or a held copy | any | none | `FUN_80dc6c60` |
-| 0x2001 | | 0 or 1; a set stops playback and clears 0x2000 | + 0xAE7 | any | none | |
+| 0x2004 | Set the punch IN or OUT point at the current position (done on an X8, 2026-12-07) | argument 2 = 0: argument 1 = 0 sets IN, other sets OUT (pop-up 4 when the points are too close). Argument 2 not 0 with argument 1 = 0 clears both. The reply is class 0x20 command 0x16 | | any | guess | `FUN_80daeb68`, `FUN_80d9fa1a` |
+| 0x0FFF | The app's name is `SFIELD_BIRD` | 0 or 1 | + 0xAE6 | I, S, worker idle, a card | none | worker job 0x55 |
+| 0x2000 | AUTO PUNCH (the app's `SAUTO_PUNCH`) | 0 or 1. Reads 0 after a project is opened | + 0x240, or a held copy | any | matched | `FUN_80dc6c60` |
+| 0x2001 | The app's name is `SMIXDOWN_MODE` | 0 or 1; a set stops playback and clears 0x2000 | + 0xAE7 | any | none | |
 | 0x2002 | recording format in one number (WAV only) | set only; 0 44.1 kHz 16 bit, 1 44.1 kHz 24 bit, 2 44.1 kHz 32-bit float, 3 48 kHz 16 bit, 4 48 kHz 24 bit, 5 48 kHz 32-bit float. It first ends overdub and clears 0x2000 | + 0x197, + 0x189, + 0x1FE | any | confirmed | the 0x2002 branch of `FUN_80dbe324` calls the FILE FORMAT, SAMPLE and BIT DEPTH handlers (`FUN_80dc571a(0)`, `FUN_80dc4230`, `FUN_80dc5776`); no screen case. That it belongs to POCKET STUDIO is a guess from the metronome copy at + 0xAE8 it reloads |
-| 0x2003 | | 0 to 10; stored x 10 | + 0x242 | any | none | settings table entry 0x27 (0 to 10); default 2 |
+| 0x2003 | The app's name is `SPREROLL` | 0 to 10; stored x 10 | + 0x242 | any | none | settings table entry 0x27 (0 to 10); default 2 |
 | 0x2006 | | 0 or 1; moves 0x2000's value to and from the held copy | | any | none | |
 
 ## Session and test messages (no menu)

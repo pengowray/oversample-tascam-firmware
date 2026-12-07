@@ -112,7 +112,6 @@ const MUTE_FADE_SAMPLES: f32 = 3_840.0;
 /// Margin shown either side of a call in its snapshot.
 const SNAP_MARGIN_MS: f32 = 2.0;
 
-const HET_MIN_HZ: f32 = 15_000.0;
 /// HET's tuning and COMB's lowest tuning play on a speaker from here up: twice the low-pass
 /// cutoff of HET and of each COMB voice (see [`BatApp::speaker_muted`]).
 pub const SPEAKER_MIN_TUNING_HZ: f32 = 2.0 * DEFAULT_CUTOFF_HZ;
@@ -1380,7 +1379,8 @@ impl<'a> BatApp<'a> {
         !self.skip_analysis && self.screen != Screen::ChimeTest
     }
 
-    /// Lowest frequency counted as a bat call, in Hz.
+    /// Lowest frequency counted as a bat call, in Hz. It is also the lowest that HET and COMB
+    /// can be tuned to.
     pub fn lowest_bat_call_hz(&self) -> f32 {
         MIN_BAT_KHZ[self.min_bat_index] * 1000.0
     }
@@ -1397,6 +1397,9 @@ impl<'a> BatApp<'a> {
             Setting::LowestBatCall => {
                 self.min_bat_index = step(self.min_bat_index, MIN_BAT_KHZ.len());
                 self.apply_lowest_bat_call();
+                // A tuning that is now too low moves up to the limit.
+                self.set_het_lo(self.het.lo());
+                self.set_comb_first(self.comb_first_hz);
             }
             Setting::ListenTo => {
                 let (choices, n) = self.listen_choices();
@@ -2571,12 +2574,13 @@ impl<'a> BatApp<'a> {
 
     fn set_het_lo(&mut self, hz: f32) {
         let hz = libm::roundf(hz / HET_STEP_HZ) * HET_STEP_HZ;
-        self.het.set_lo(hz.clamp(HET_MIN_HZ, HET_MAX_HZ));
+        self.het.set_lo(hz.clamp(self.lowest_bat_call_hz(), HET_MAX_HZ));
     }
 
     fn set_comb_first(&mut self, hz: f32) {
         let last_max = VIEW_HI_HZ - (COMB_COUNT - 1) as f32 * DEFAULT_COMB_SPACING_HZ;
-        self.comb_first_hz = (libm::roundf(hz / COMB_STEP_HZ) * COMB_STEP_HZ).clamp(HET_MIN_HZ, last_max);
+        self.comb_first_hz =
+            (libm::roundf(hz / COMB_STEP_HZ) * COMB_STEP_HZ).clamp(self.lowest_bat_call_hz(), last_max);
         self.comb.set_evenly_spaced(self.comb_first_hz, DEFAULT_COMB_SPACING_HZ, COMB_COUNT);
     }
 
