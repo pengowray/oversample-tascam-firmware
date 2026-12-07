@@ -2363,7 +2363,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 75 test file: a crash screen (built 2026-12-07, not installed)
+## Step 75 test file: a crash screen (installed 2026-12-07, no crash so far)
 
 `work/patch82/#PortaX8_0307.203` (B307, SHA-256 `7e933a96…04be5a41e`). This file is B306 (Step 74) plus the change below. All the
 checks in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder. It is for finding
@@ -2385,8 +2385,18 @@ lights and the display left as they were.
 the SDRAM copy of the audio hook was cut to what it needs, which leaves 2,432 bytes free in the next build. That copy runs with a bat
 screen open only after the ITCM check has failed, and the headphones are then silent.
 
-**What to check.** Repeat the take from Step 74 with `X8 screen` reading pictures back to back, for longer than 1:46. If the X8 stops,
-photograph the screen.
+**On the unit (2026-12-07).** The fault vectors are written (read back over Bluetooth). A take of about 22 min (`261207_0189`) in COMB with
+`Playing`, started as in Step 74, did not crash:
+
+| Minutes | Load |
+|---|---|
+| 0 to 5:40 | Pictures back to back, each request after the last answer |
+| 5:40 to 10:30 | The same steps as when B306 froze: `X8 screen` opened for 27 s, then closed for 8 s, 8 times |
+| 10:30 to about 22 | The waterfall stream on, and two overlapping picture requests at a time: 1,410 requests, 10,580 picture packets |
+
+No columns were skipped (`BACKLOG_DROPPED` stayed 0). Afterwards the DSP task had used 21,212 of its 32,768 bytes of stack and task 1
+1,256 of 6,144. So the freeze is rare, and how to cause it is not known. The next thing to try is 6 tracks plus MIX, which is also when
+the grey columns were seen.
 
 ## Step 74 test file: the phone's headphone choice is for one take (installed 2026-12-07; froze once during a take)
 
@@ -2409,6 +2419,10 @@ were not checked.
 **The X8 froze once, and the cause is not known.** BAT DETECTOR in COMB was playing while tracks 3 and 4 were recorded, and the phone page
 was reading pictures of the screen back to back. At 1:46 the counter, the waterfall, touch and Bluetooth all stopped, with the lights left
 on. Taking the batteries out was the way back. Don't use `X8 screen` during takes to be kept until this is found. Measured afterwards:
+
+The file of that take (`261207_0187`) had its first 90.8 s and was readable. The X8 stayed on for several minutes after the freeze, and the
+file's length did not change again, so the recorder's tasks had probably stopped too. That fits a fault or an assertion, and not an
+endless loop in task 1 or the DSP task, which the recorder's tasks would interrupt.
 
 | Suspect | Result |
 |---|---|
