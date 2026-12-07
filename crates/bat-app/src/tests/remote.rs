@@ -672,52 +672,82 @@ fn the_phone_page_shows_the_code_while_it_is_in_force() {
     assert_eq!(app.remote.code_shown(), Some(CODE));
 }
 
-/// Start recording can set the Mute while recording switch: argument 1 turns it on, 2 turns it
-/// off, and 0 leaves it as it is. It is set when the X8 is already recording too.
+/// Start recording can choose the headphones for its take: argument 1 mutes them, 2 plays them,
+/// and 0 uses the Mute while recording switch. The switch itself stays as it is.
 #[test]
-fn a_start_command_can_set_mute_while_recording() {
+fn a_start_command_chooses_the_headphones_for_its_take_only() {
     const START_MUTED: [u8; 8] = *b"BATX\x01\x01\x01\x00";
-    const START_UNMUTED: [u8; 8] = *b"BATX\x01\x01\x02\x00";
+    const START_PLAYING: [u8; 8] = *b"BATX\x01\x01\x02\x00";
     let mut storage = vec![0.0f32; SECOND];
     let mut buffers = Box::new(Buffers::new());
     let mut app = remote_app(&mut storage, &mut buffers);
-    assert!(!app.mute_while_recording());
-    assert_eq!(run(&mut app, &press(START_MUTED, UNIX, 0.1, 1e-4)), [RecorderCommand::Start]);
-    assert!(app.mute_while_recording());
-    // Argument 0 leaves the switch on, and off after the next command turns it off.
-    assert_eq!(run(&mut app, &press(START, UNIX + 10, 0.1, 1e-4)), [RecorderCommand::Start]);
-    assert!(app.mute_while_recording());
-    app.set_recorder(crate::Recorder::Recording, 0);
-    assert_eq!(run(&mut app, &press(START_UNMUTED, UNIX + 20, 0.1, 1e-4)), [RecorderCommand::Start]);
-    assert!(!app.mute_while_recording());
-    assert_eq!(run(&mut app, &press(START, UNIX + 30, 0.1, 1e-4)), [RecorderCommand::Start]);
-    assert!(!app.mute_while_recording());
-    // Already recording, with the switch off: it is turned on.
-    assert_eq!(run(&mut app, &press(START_MUTED, UNIX + 40, 0.1, 1e-4)), [RecorderCommand::Start]);
-    assert!(app.mute_while_recording());
+    app.set_mute_while_recording(true);
+    app.set_recorder(Recorder::Stopped, 0);
+    assert_eq!(run(&mut app, &press(START_PLAYING, UNIX, 0.1, 1e-4)), [RecorderCommand::Start]);
+    // Through standby to the take, and in a pause.
+    app.set_recorder(Recorder::Standby, 0);
+    app.set_recorder(Recorder::Recording, 0);
+    assert!(!app.muted_for_take() && app.mute_while_recording());
+    app.set_recorder(Recorder::Paused, 1);
+    app.set_recorder(Recorder::Recording, 1);
+    assert!(!app.muted_for_take());
+    // Already recording: the latest choice is used, and 0 is the switch.
+    assert_eq!(run(&mut app, &press(START_MUTED, UNIX + 10, 0.1, 1e-4)), [RecorderCommand::Start]);
+    assert!(app.muted_for_take());
+    run(&mut app, &press(START_PLAYING, UNIX + 20, 0.1, 1e-4));
+    assert!(!app.muted_for_take());
+    run(&mut app, &press(START, UNIX + 30, 0.1, 1e-4));
+    assert!(app.muted_for_take());
     // Any other argument is unknown, and changes nothing.
-    assert_eq!(run(&mut app, &press(*b"BATX\x01\x01\x03\x00", UNIX + 50, 0.1, 1e-4)), []);
+    assert_eq!(run(&mut app, &press(*b"BATX\x01\x01\x03\x00", UNIX + 40, 0.1, 1e-4)), []);
     assert_eq!(app.remote.result_shown(app.samples), Some(RemoteResult::Unknown));
-    assert!(app.mute_while_recording());
+    assert!(app.muted_for_take());
+    // The next take, started by hand, uses the switch.
+    run(&mut app, &press(START_PLAYING, UNIX + 50, 0.1, 1e-4));
+    app.set_recorder(Recorder::Standby, 0);
+    app.set_recorder(Recorder::Recording, 0);
+    assert!(app.muted_for_take() && app.mute_while_recording());
 }
 
-/// In version 2 the choice is in byte 5, and a refused command does not set the switch.
+/// A start that fails leaves no choice behind for a later take, and changing the switch during a
+/// take takes effect at once.
 #[test]
-fn a_coded_start_command_sets_mute_only_with_the_code() {
+fn a_failed_start_or_the_switch_ends_the_choice() {
+    let mut storage = vec![0.0f32; SECOND];
+    let mut buffers = Box::new(Buffers::new());
+    let mut app = remote_app(&mut storage, &mut buffers);
+    app.set_recorder(Recorder::Stopped, 0);
+    run(&mut app, &press(*b"BATX\x01\x01\x01\x00", UNIX, 0.1, 1e-4));
+    app.remote_result(RemoteResult::NoResponse);
+    app.set_recorder(Recorder::Recording, 0);
+    assert!(!app.muted_for_take());
+
+    run(&mut app, &press(*b"BATX\x01\x01\x01\x00", UNIX + 10, 0.1, 1e-4));
+    app.remote_result(RemoteResult::AlreadyRecording);
+    assert!(app.muted_for_take());
+    app.change_setting(Setting::MuteWhileRecording, 1);
+    app.change_setting(Setting::MuteWhileRecording, -1);
+    assert!(!app.muted_for_take());
+}
+
+/// In version 2 the choice is in byte 5, and a refused command has no effect on the take.
+#[test]
+fn a_coded_start_command_mutes_only_with_the_code() {
     let mut storage = vec![0.0f32; SECOND];
     let mut buffers = Box::new(Buffers::new());
     let mut app = coded_app(&mut storage, &mut buffers);
+    app.set_recorder(Recorder::Recording, 0);
     let wrong = coded(crate::RemoteCommand::StartWithMute(true), b"000000", UNIX);
     assert_eq!(wrong[5], 0x11);
     assert_eq!(run(&mut app, &press(wrong, UNIX, 0.1, 1e-4)), []);
-    assert!(!app.mute_while_recording());
+    assert!(!app.muted_for_take());
     let right = coded(crate::RemoteCommand::StartWithMute(true), &CODE, UNIX + 10);
     assert_eq!(run(&mut app, &press(right, UNIX + 10, 0.1, 1e-4)), [RecorderCommand::Start]);
-    assert!(app.mute_while_recording());
+    assert!(app.muted_for_take());
     let off = coded(crate::RemoteCommand::StartWithMute(false), &CODE, UNIX + 20);
     assert_eq!(off[5], 0x12);
     assert_eq!(run(&mut app, &press(off, UNIX + 20, 0.1, 1e-4)), [RecorderCommand::Start]);
-    assert!(!app.mute_while_recording());
+    assert!(!app.muted_for_take());
 }
 
 /// BAT PLAYBACK has no Mute while recording switch: the choice is ignored and the command passed on.
@@ -728,7 +758,9 @@ fn a_host_without_the_mute_switch_ignores_the_choice() {
     let mut app = remote_app(&mut storage, &mut buffers);
     app.set_input_kind(crate::InputKind::Playback);
     assert_eq!(run(&mut app, &press(*b"BATX\x01\x01\x01\x00", UNIX, 0.1, 1e-4)), [RecorderCommand::Start]);
-    assert!(!app.mute_while_recording());
+    app.set_input_kind(crate::InputKind::Live);
+    app.set_recorder(Recorder::Recording, 0);
+    assert!(!app.muted_for_take());
 }
 
 /// A command over Bluetooth is carried out without a chime, a code or the Phone remote switch,

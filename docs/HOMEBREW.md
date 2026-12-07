@@ -2363,6 +2363,21 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 74 test file: the phone's headphone choice is for one take (built 2026-12-07, not installed)
+
+`work/patch81/#PortaX8_0306.203` (B306, SHA-256 `e247ddd5…429f1d7b`). This file is B305 (Step 73) plus the change below. All the
+checks in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder.
+
+- **Start recording with `Muted` or `Playing` on the phone page** applies to that take only. B273 to B305 changed the X8's
+  `Mute while recording` switch instead, and the switch stayed that way after the take.
+- The choice ends when the take ends or does not start, and when the switch is changed during the take. Start recording with
+  `X8's setting` during a take goes back to the switch.
+
+**Memory.** Patch region free: 1,976 bytes. DTCM free: 1,320 bytes. ITCM free: 6,624 bytes.
+
+**What to check.** With `Mute while recording` on, start a take from the phone page with `Playing`: is there sound during the take,
+is the switch still on after it, and is the next take, started with REC, silent?
+
 ## Step 73 test file: the screen and touches over Bluetooth (installed 2026-12-07)
 
 `work/patch80/#PortaX8_0305.203` (B305, SHA-256 `3e4dd974…a94b24aa6d71`). This file is B304 (Step 72) plus the changes below. All
@@ -2382,7 +2397,8 @@ Both need `Remote code` on and the link unlocked with the code. The messages are
   steps in it, because the parts of a picture are read at different moments.
 - Taps landed in the right place on BAT DETECTOR (FD) and on MANUAL (MIXER, MASTER, REC READY).
 - The waterfall had grey columns (time not analysed) during the take with pictures. Whether the pictures cause them is not known.
-- Not checked: touches by hand, drags and long presses, the launcher, the sound, and the files of the take with pictures (`261207_0186`).
+- Not checked: touches by hand, drags and long presses, the launcher, and the sound. The files of the take with pictures (`261207_0186`)
+  have no faults (see [Lost audio in takes with many tracks](#lost-audio-in-takes-with-many-tracks-2026-12-07)).
 
 **New hook.** `touch_poll_hook` replaces the call at 0x80DAD1C0 to the touch poll `FUN_80df4e84`, its only caller. The scan calls
 the poll every second pass, about every 8 ms.
@@ -6301,8 +6317,12 @@ needing a JTAG cable to load a new FPGA design.
 **Result (B305, 2026-12-07).** A take of 6 tracks plus MIX at 192 kHz float in BAT DETECTOR kept up with the card for its whole
 4 min 22 s, with COMB playing in the headphones and the phone page connected. The take is `261207_0185`. The recorder's
 buffer was read about twice a second: at most 410,112 of its 1,585,152 frames (26%) were waiting to be written, and the error number
-stayed 0. A shorter wait for the card between two readings would not show. The files have not been checked yet with
-`tools/check_take.py`. A 4-track take was not made, since it writes less.
+stayed 0. A shorter wait for the card between two readings would not show. A 4-track take was not made, since it writes less.
+
+The files of `261207_0185`, and of `261207_0186` (50 s, with screen pictures read over Bluetooth during the take), pass
+`tools/check_take.py`: all have the same number of frames, which is also what the recorder counted for `0185`. No stretch repeats,
+and the MIX is the tracks added up in every half second, to -146 dB. So no file has lost audio that another one has. The test tones were
+too quiet to check the phase, so a short loss at the same moment in every file is not ruled out by the files alone.
 
 The CPU test's `lost` and `drop` columns count the patch's own input, which is separate from the recorder's. The rest of this section
 is from reading the V2.03 code.

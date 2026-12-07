@@ -777,6 +777,10 @@ pub struct BatApp<'a> {
     pause_with_rec: bool,
     /// See [`mute_while_recording`](Self::mute_while_recording).
     mute_while_recording: bool,
+    /// A phone's choice for the current take, or for the one it is starting, in place of
+    /// `mute_while_recording`. Cleared when the take ends or does not start, and when the switch
+    /// is changed.
+    take_mute: Option<bool>,
     power_option_available: bool,
     /// See [`cells_on_weak_usb`](Self::cells_on_weak_usb).
     cells_on_weak_usb: bool,
@@ -984,6 +988,7 @@ impl<'a> BatApp<'a> {
             field!((*this).pause_option_available).write(false);
             field!((*this).pause_with_rec).write(false);
             field!((*this).mute_while_recording).write(false);
+            field!((*this).take_mute).write(None);
             field!((*this).power_option_available).write(false);
             field!((*this).cells_on_weak_usb).write(true);
             field!((*this).gain_switch_available).write(false);
@@ -1379,6 +1384,10 @@ impl<'a> BatApp<'a> {
     /// What came of a command: shows on the main screen and beeps in the headphones.
     pub fn remote_result(&mut self, result: RemoteResult) {
         self.remote.report(result, self.samples);
+        // The take did not start. `Started` can come before the recorder's state says so.
+        if !matches!(result, RemoteResult::Started | RemoteResult::AlreadyRecording) && !self.in_take() {
+            self.take_mute = None;
+        }
         let test = &mut self.cpu_test;
         if test.running && test.phase == cpu_test::Phase::StartingTake {
             match result {
@@ -1522,7 +1531,7 @@ impl<'a> BatApp<'a> {
             Setting::ClockFromRemote => self.clock_from_remote = on,
             Setting::PhoneCode => self.set_phone_code_required(on),
             Setting::PauseWithRec => self.pause_with_rec = on,
-            Setting::MuteWhileRecording => self.mute_while_recording = on,
+            Setting::MuteWhileRecording => self.set_mute_while_recording(on),
             Setting::Speaker => self.speaker_switch = on,
             Setting::TunedComb => self.set_tuned_comb(on),
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb = on,
@@ -1599,9 +1608,16 @@ impl<'a> BatApp<'a> {
         }
     }
 
+    fn in_take(&self) -> bool {
+        matches!(self.recorder().0, Recorder::Recording | Recorder::Paused)
+    }
+
     /// Show a recorder outside the app instead of the app's own: on the X8,
     /// REC goes to the X8's recorder and this reports what it is doing.
     pub fn set_recorder(&mut self, state: Recorder, take_seconds: u64) {
+        if self.in_take() && !matches!(state, Recorder::Recording | Recorder::Paused) {
+            self.take_mute = None;
+        }
         self.external_recorder = Some((state, take_seconds));
     }
 
@@ -1880,6 +1896,7 @@ impl<'a> BatApp<'a> {
 
     pub fn set_mute_while_recording(&mut self, on: bool) {
         self.mute_while_recording = on;
+        self.take_mute = None;
     }
 
     /// The host would play the output through a speaker near the microphones now (the X8's
@@ -2041,9 +2058,13 @@ impl<'a> BatApp<'a> {
         self.backlight_off = on;
     }
 
-    /// Whether Mute while recording is silencing the headphones now (or fading them out).
+    /// Whether the headphones are silenced for the take now (or fading out): by Mute while
+    /// recording, or by the phone's choice for this take.
     pub fn muted_for_take(&self) -> bool {
-        self.mute_while_recording && self.input_kind == InputKind::Live && self.is_recording() && !self.cpu_test.running
+        self.take_mute.unwrap_or(self.mute_while_recording)
+            && self.input_kind == InputKind::Live
+            && self.is_recording()
+            && !self.cpu_test.running
     }
 
     /// The host kept REC from pausing a take: the main screen says so for a few seconds.
@@ -2089,11 +2110,11 @@ impl<'a> BatApp<'a> {
             self.phone = Some(reading);
             self.phone_out = Some((reading, clock_command || self.clock_from_remote));
         }
-        // A start command can set the Mute while recording switch, on a host that offers it.
+        // A start command can choose for its take, on a host with the Mute while recording switch.
         if let Some(mute) = self.remote.take_mute()
             && self.input_kind == InputKind::Live
         {
-            self.mute_while_recording = mute;
+            self.take_mute = mute;
         }
         if let Some(mode) = self.remote.take_mode() {
             let mode = Mode::from(mode);
@@ -2219,6 +2240,9 @@ impl<'a> BatApp<'a> {
             Button::Rec if self.external_recorder.is_some() || self.input_kind == InputKind::Playback => {}
             Button::Rec => {
                 self.recording = !self.recording;
+                if !self.recording {
+                    self.take_mute = None;
+                }
                 if self.recording {
                     self.recorded_samples = 0;
                 }

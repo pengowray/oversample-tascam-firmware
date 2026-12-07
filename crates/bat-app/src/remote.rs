@@ -161,8 +161,9 @@ pub(crate) struct Remote {
     reading: Option<(Reading, bool)>,
     pending: Option<RecorderCommand>,
     pending_mode: Option<ListeningMode>,
-    /// A start command's choice for the Mute while recording switch, not yet passed on.
-    pending_mute: Option<bool>,
+    /// A start command's choice of headphones for its take, not yet passed on: muted or not, or
+    /// the Mute while recording switch (`Some(None)`).
+    pending_mute: Option<Option<bool>>,
     /// A clock command was read, and its outcome has not been reported yet.
     pub(crate) clock_pending: bool,
     result: Option<(RemoteResult, u64)>,
@@ -380,9 +381,12 @@ impl Remote {
             return;
         }
         match command {
-            Some(RemoteCommand::Start) => self.pending = Some(RecorderCommand::Start),
+            Some(RemoteCommand::Start) => {
+                self.pending_mute = Some(None);
+                self.pending = Some(RecorderCommand::Start);
+            }
             Some(RemoteCommand::StartWithMute(mute)) => {
-                self.pending_mute = Some(mute);
+                self.pending_mute = Some(Some(mute));
                 self.pending = Some(RecorderCommand::Start);
             }
             Some(RemoteCommand::Stop) => self.pending = Some(RecorderCommand::Stop),
@@ -436,7 +440,7 @@ impl Remote {
         self.pending.take()
     }
 
-    pub(crate) fn take_mute(&mut self) -> Option<bool> {
+    pub(crate) fn take_mute(&mut self) -> Option<Option<bool>> {
         self.pending_mute.take()
     }
 

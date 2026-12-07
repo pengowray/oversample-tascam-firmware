@@ -197,7 +197,7 @@ The reply has kind 0x20 and:
 | 6 | 4 | The phone's time now: seconds since 1970-01-01 00:00 UTC |
 | 10 | 2 | The phone's offset from UTC in minutes, signed |
 | 12 | 1 | Command: 1 start recording, 2 stop recording, 3 set clock, 4 listening mode |
-| 13 | 1 | Argument, 0 to 15. Start: 0 leaves `Mute while recording`, 1 turns it on, 2 turns it off. Listening mode: the mode's number |
+| 13 | 1 | Argument, 0 to 15. Start: 0 uses the `Mute while recording` switch, 1 mutes the headphones for this take, 2 plays them for this take (B273 to B305: 1 turns the switch on, 2 turns it off). Listening mode: the mode's number |
 
 The reply has kind 0x20 and 1 at offset 6 when the command was taken, or 0 when BAT DETECTOR is
 not open. A taken command's result comes later: the phone gets the status until the count of
