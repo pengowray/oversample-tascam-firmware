@@ -2411,7 +2411,8 @@ input ring, and `HOLD_UP_MOST` (0x8188FF70) is the longest, in blocks of 1/48,00
 | Tracks 1 to 6 plus MIX (`261208_0196`) | 2.3% | 0.12% | 5 | 0 | 55 to 59% | 63 to 65%, then 75% |
 | Tracks 1 to 6 plus MIX, headphones muted (`261208_0197`) | not measured | 0 | not measured | 0 | not measured | 43 to 49% |
 
-- No input was lost in any of them, and the recorder's error number stayed 0. The WAV files have not been checked.
+- No input was lost in any of them, and the recorder's error number stayed 0. `tools/check_take.py` found no faults in the WAV
+  files, and both MIX files are the tracks added up.
 - **Hold-ups** of at least 20, 30 and 45 ms between two looks at the input ring, in those 182 s: 44, 2 and 0 with 2 tracks, 127, 20 and 0 with 6, 248, 33
   and 0 with MIX, and 117, 39 and 0 with MIX and the headphones muted. So none reached 45 ms, and B307's rings covered
   43 ms. B307's dropouts probably came from several hold-ups close together.
@@ -2460,7 +2461,7 @@ it does not count skipped analysis, so how many grey columns this take had is no
 **6 tracks plus MIX (2026-12-07).** Take `261207_0190`, 20:12 long, in COMB with `Playing`, did not crash either. For the first 12 min
 it alternated 30 s without pictures and 30 s with pictures back to back. After that it had two overlapping picture requests at a time.
 In all there were 1,758 requests and 13,544 picture packets. The recorder's buffer held at most 400,896 of 1,585,152 frames, and its error number
-stayed 0. The WAV files have not been checked.
+stayed 0. `tools/check_take.py` found no faults in the WAV files.
 
 **The pictures are not the main cause of the grey columns.** The rates in that take are about the same without them. The cause
 is the number of tracks recorded (see the three takes below).
