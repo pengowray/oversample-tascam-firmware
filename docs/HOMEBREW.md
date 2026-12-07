@@ -2363,6 +2363,36 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 71 test file: settings and the CPU test over Bluetooth, and the new COMB (built 2026-12-07, not installed)
+
+`work/patch78/#PortaX8_0303.203` (B303, SHA-256 `043ec242…09f97f8d`). This file is B302 (Step 70) plus the changes below. All
+the checks in `tools/x8patch.py` pass, and two builds give the same file.
+
+- **The new COMB**, which hears all frequencies from Lowest bat call up without tuning. It has never run on a unit. The
+  older COMB is under `Tune COMB with the wheel`. See
+  [COMB without dead spots](#comb-without-dead-spots-2026-12-07).
+- **Backlight off when dimmed is saved at power-off.** It uses bit 3 of byte 14 of the saved settings, which earlier builds
+  wrote as 0, so the version of the saved settings stays 2. `Debug info` and `Freeze the screen` still reset.
+- **Bat settings over Bluetooth**: every setting can be read and changed, except the remote code and its switch, which can
+  be changed only on the X8.
+- **The CPU test over Bluetooth**: a phone can start it, stop it, follow its progress and read its log.
+- **Reading memory over Bluetooth**: the CPU test's log for any connected phone, and the rest of the RAM only with the
+  remote code on and the link unlocked. Nothing can be written.
+
+The messages (0x4247 to 0x424A) are in [BLUETOOTH.md](BLUETOOTH.md).
+
+**Memory.** Patch region free: 3,416 bytes. DTCM free: 1,532 bytes. ITCM free: 6,592 bytes. Drawing the screen's triangles a
+row at a time (commit `1843bd0`), in place of embedded-graphics' triangle code, made 7,944 bytes of room in the patch region.
+
+**What to check.**
+
+1. **COMB**: the checks in the COMB section. First of all, does it open and play, with the screen still responding?
+2. **Backlight**: turn on `Backlight off when dimmed`, power off and on. Is it still on?
+3. **Settings from the phone page**: does each change on the X8, and does the page follow a change made on the X8 within 2 s?
+4. **CPU test from the phone page**: does it start, show progress and end with its results? Is the text the same as in
+   `CPU_TEST.TXT`? For the link's own cost, compare with a test started on the X8 with Bluetooth disconnected.
+5. **Takes with many tracks**: see [Lost audio in takes with many tracks](#lost-audio-in-takes-with-many-tracks-2026-12-07).
+
 ## Step 70 test file: phone commands while the mix is muted (installed 2026-12-07)
 
 `work/patch77/#PortaX8_0302.203` (B302, SHA-256 `32a32aed…29b1fe7b`). This file is B301 (Step 69) plus one fix. All the
@@ -5601,7 +5631,7 @@ higher while recording. From timing on a computer, scaled as in Step 19, it woul
 COMB in stereo with Auto volume on and the chime decoders running was at 62 while recording, so 65 to 70 is expected.
 FD was at 66 to 67 and lost nothing.
 
-**Room.** The patch region has 456 bytes free with `tools/build.sh` (B302: 832) and 264 with a plain `cargo build`,
+**Room.** Before the triangle change of Step 71, the patch region had 456 bytes free with `tools/build.sh` (B302: 832) and 264 with a plain `cargo build`,
 DTCM 1,532 (1,924) and ITCM 6,560 (6,592). The older COMB's mono and stereo code now share one loop, with the same
 output, bit for bit, which made part of the room.
 
@@ -6186,3 +6216,58 @@ needing a JTAG cable to load a new FPGA design.
 | `cpsid i` | The Arm instruction that disables interrupts, typical at the start of a reset handler |
 | SWD | Serial Wire Debug, the Arm debug port |
 | BOOT_MODE pins | Processor pins that select whether it boots from flash or waits for a download over USB |
+
+## Lost audio in takes with many tracks (2026-12-07)
+
+Whether a bat take of 4 or 6 tracks plus MIX loses audio has not been tested. The CPU test's `lost` and `drop` columns count the
+patch's own input, which is separate from the recorder's. This section is from reading the V2.03 code; nothing in it has been run
+on a unit.
+
+**The recorder's buffer.** Each channel has a ring of 1,585,152 frames at 192 kHz, in 8 blocks of 198,144 frames: 8.256 s, however
+many tracks record. The ring descriptor is at 0x81913D30 and the audio starts at 0x83517AD8. The steady path is task 5's tick
+`FUN_80db81c0` (every 24 ms), then task 6: `FUN_80db8e22`, `FUN_80dbc838`, `FUN_80dbcbe0`, `FUN_80dbd188`, `FUN_80de74b6`.
+
+| Files, 192 kHz float | Card rate |
+|---|---|
+| 2 tracks | 1.54 MB/s |
+| 4 tracks | 3.07 MB/s |
+| 6 tracks | 4.61 MB/s |
+| Stereo MIX, added to any of these | 1.54 MB/s |
+
+**When the card is too slow.**
+
+- With 7 blocks or more waiting, the X8 adds a mark named BOF and shows ERROR 5, "Buffer overflow". The take goes on.
+- With more than 8 blocks in the ring, new audio overwrites audio that has not been written. The audio interrupt does not check
+  for this. The file should keep its normal length, and the lost part should hold audio from 1,585,152 frames later, which
+  appears again in its right place (inferred).
+- With 16 blocks or more waiting, capture stops with ERROR 4, "Write Timeout".
+- After a short write to the card, the X8 shows ERROR 3, "File Error", and pauses the take.
+
+**Words to read during a take** (with 0x424A, remote code on):
+
+| Address | Size | Content |
+|---|---|---|
+| 0x81914178 | u32 | Frames captured |
+| 0x81914224 | u32 | Frames written to every file |
+| 0x819140E1 | u8 | Blocks waiting |
+| 0x8191411C | u32 | Set while the buffer is nearly full |
+| 0x819140F6 | s16 | 1 after a write error |
+| 0x81913F70 | u8 | Not 0 while the take moves to its next file |
+| 0x8196A3E5 | u8 | Transport: 3 is recording |
+| 0x819689A7 | u8 | The last ERROR number, kept until the next one |
+| 0x81911658 | u32 | Number of marks |
+
+Frames captured minus frames written is how full the ring is. A healthy value rises and falls with a peak near 1.5 blocks (1.55 s)
+plus the time to write a block. Above 1,585,152 the take is losing audio. One read of 176 bytes from 0x81914178 gives both
+counts, in the right order. The figure rises at most as fast as time passes, so reading it twice a second misses at most 0.5 s.
+Audio lost before the ring, from a late interrupt, does not show in it, so the files have to be checked too.
+
+**Arming tracks over Bluetooth** (code path read, not tried; TASCAM's app never sends these): button numbers 0x1D to 0x22 in class
+0x10 toggle tracks 1 to 6, and 0x23 toggles the master, on MANUAL's main screen while stopped. A stereo-linked pair toggles together.
+The state comes from a class 0x20 get of command 0x22: tracks 1 to 6, then MIX, where 0 is off.
+
+**The test.** For 4 tracks plus MIX and then 6 tracks plus MIX, with the heaviest listening mode and steady tones playing near the
+mics:
+
+1. Read the counts twice a second, and note the highest fill.
+2. In the files: each has the same number of frames, the tones have no jump in phase, and no stretch repeats 1,585,152 frames later.
