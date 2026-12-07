@@ -961,7 +961,9 @@ fn settings(app: &BatApp, fb: Fb) {
         SettingsPage::Tests => pages::tests(app, fb),
     }
     if app.settings_reset_at_power_off() {
-        text(fb, &SMALL, "These settings reset when the recorder is turned off", 16, SETTINGS_NOTE, LEFT, TEXT_MUTED);
+        let note =
+            if app.settings_kept { pages::TESTS_RESET } else { "These settings reset when the recorder is turned off" };
+        text(fb, &SMALL, note, 16, SETTINGS_NOTE, LEFT, TEXT_MUTED);
     }
     rounded(fb, DONE, 4, ACCENT);
     text(fb, &BODY_BOLD, "Done", DONE.center().x, DONE.top_left.y + 28, CENTER, TEXT);

@@ -11,6 +11,7 @@ use bat_dsp::spectrum::SpectrumAnalyzer;
 
 mod chime_test;
 mod cpu_test;
+mod link_settings;
 mod mute;
 mod player;
 mod remote;
@@ -1022,12 +1023,15 @@ fn the_backlight_switch_is_offered_by_the_host_and_starts_off() {
     // Under the Freeze the screen switch and above the Done button.
     assert!(layout::TESTS_BACKLIGHT.top_left.y >= layout::TESTS_DRAW.bottom_right().unwrap().y);
     assert!(layout::TESTS_BACKLIGHT.bottom_right().unwrap().y <= layout::DONE.top_left.y);
-    // Tests switches are not saved.
+    // It is kept across power-off, and the page's other switches are not.
+    app.change_setting(Setting::DebugInfo, 1);
     let saved = app.saved_settings();
     let mut storage = vec![0.0f32; 1024];
     let mut fresh = BatApp::new(FS, &mut storage, buffers());
-    assert!(fresh.load_settings(&saved));
+    fresh.set_debug_available(true);
     assert!(!fresh.backlight_off());
+    assert!(fresh.load_settings(&saved));
+    assert!(fresh.backlight_off() && !fresh.debug_info());
 }
 
 #[test]

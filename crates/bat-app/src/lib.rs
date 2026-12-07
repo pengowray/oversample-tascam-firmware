@@ -21,6 +21,7 @@ mod cpu_test;
 pub mod fb;
 mod layout;
 mod level;
+mod link_settings;
 pub mod palette;
 mod phone_time;
 pub mod player;
@@ -2105,7 +2106,12 @@ impl<'a> BatApp<'a> {
 
     /// Whether switch `i` of `Setting::ALL` is shown on this host.
     fn setting_shown(&self, i: usize) -> bool {
-        match Setting::ALL[i] {
+        self.shows(Setting::ALL[i])
+    }
+
+    /// Whether this host shows the setting.
+    fn shows(&self, setting: Setting) -> bool {
+        match setting {
             Setting::DebugInfo => self.debug_available,
             Setting::MixFile => self.mix_file_available,
             Setting::ClockFromRemote | Setting::PhoneCode => self.remote.available,

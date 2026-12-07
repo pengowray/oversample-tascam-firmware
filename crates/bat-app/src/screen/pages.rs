@@ -112,6 +112,8 @@ pub(super) const DRAW_STATE: [&str; 2] =
 pub(super) const BACKLIGHT_NAME: &str = "Backlight off when dimmed";
 pub(super) const BACKLIGHT_STATE: [&str; 2] =
     ["Backlight dims but stays faintly lit", "Backlight turns off after dimming. A touch lights it"];
+/// At the foot of the Tests page on a host that keeps the other settings.
+pub(super) const TESTS_RESET: &str = "Debug info and Freeze the screen reset at power-off";
 pub(super) const GUANO_NAME: &str = "GUANO metadata";
 pub(super) const GUANO_STATE: [&str; 2] =
     ["No GUANO metadata. WAV files are stock X8 files", "Each WAV file gets start time, recorder model, location"];
@@ -484,7 +486,7 @@ pub(crate) fn lines_with_widths() -> std::vec::Vec<(std::string::String, i32, i3
         CLOCK_FROM_REMOTE_STATE,
         TUNED_COMB_STATE,
     ];
-    for line in states.iter().flatten().chain([&MIX_FILE_OVERRIDES, &GUANO_HELP]) {
+    for line in states.iter().flatten().chain([&MIX_FILE_OVERRIDES, &GUANO_HELP, &TESTS_RESET]) {
         add(&SMALL, line, inside);
     }
     // The name's line ends at the switch.

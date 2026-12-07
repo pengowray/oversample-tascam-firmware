@@ -5,9 +5,9 @@
 //! 0 (work/notes/backlight.md). `FUN_80da95b4` writes only when a new level differs from the stored
 //! one. The patch writes PWM 0 through the FPGA driver function that `FUN_80da95b4` calls, and
 //! leaves the stored level at 0. A stock wake (touch, button, wheel turn) asks for the BRIGHTNESS
-//! level, 1 to 3, so `FUN_80da95b4` writes it and the patch has nothing to undo. Whether the FPGA
-//! turns the LEDs fully off at 0 is not known; the switch stays on the Tests page until a unit
-//! shows whether it does.
+//! level, 1 to 3, so `FUN_80da95b4` writes it and the patch has nothing to undo. The owner of the
+//! test unit found that the switch works well (2026-12-07), and the app has kept it across power-off
+//! since B303.
 //!
 //! The patch writes 0 only while BACKLIGHT is set to 5 to 30 s. With OFF a stock wake leaves the
 //! light at the dim level, so a 0 would stay dark; with ALWAYS the timer never dims. When the bat
