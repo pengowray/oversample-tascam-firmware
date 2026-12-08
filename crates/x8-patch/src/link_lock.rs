@@ -54,7 +54,7 @@ pub enum Gate {
 /// locked only a status get and an unlock get through, each as a frame's first packet.
 pub fn gate(code: &[u8; REMOTE_CODE_DIGITS], frame: &mut [u8], unlocked: &mut bool, last_unlock: &mut u32) -> Gate {
     let ours = frame.len() >= PACKET_BYTES && frame[..3] == [b'D', b'R', SETTINGS_CLASS] && frame[4] == NUMBER_HIGH;
-    if ours && frame[3] == SET && frame[5] == UNLOCK {
+    if is_unlock(frame) {
         let unix_time = u32::from_be_bytes([frame[6], frame[7], frame[8], frame[9]]);
         let zone = i16::from_be_bytes([frame[10], frame[11]]);
         let right = remote_check(code, UNLOCK_VERSION, UNLOCK_COMMAND, unix_time, zone) == [frame[12], frame[13]];
@@ -78,6 +78,22 @@ pub fn gate(code: &[u8; REMOTE_CODE_DIGITS], frame: &mut [u8], unlocked: &mut bo
     }
 }
 
+/// Whether a frame starts with an unlock. An unlock's check is 16 bits, so a guess is right 1 time
+/// in 65,536 whatever the code: the caller drops unlocks for a second after a wrong one, which
+/// makes guessing take hours.
+pub fn is_unlock(frame: &[u8]) -> bool {
+    frame.len() >= PACKET_BYTES && frame[..6] == [b'D', b'R', SETTINGS_CLASS, SET, NUMBER_HIGH, UNLOCK]
+}
+
+/// Whether an unlock is dropped because a wrong one came less than a second before. `wrong_at` is
+/// the count of audio blocks at the last wrong unlock, or 0 for none; `now` is the count at this
+/// unlock, and `per_second` is how many blocks there are in a second. A count that has not moved
+/// since the wrong unlock means the audio interrupt is not running, and then nothing is dropped.
+pub fn in_wait(wrong_at: u32, now: u32, per_second: u32) -> bool {
+    let since = now.wrapping_sub(wrong_at);
+    wrong_at != 0 && since != 0 && since < per_second
+}
+
 /// Whether a frame starts with a press of PLAY.
 pub fn presses_play(frame: &[u8]) -> bool {
     frame.starts_with(&[b'D', b'R', BUTTON_CLASS, SET, 0, BUTTON_PLAY])
@@ -89,6 +105,28 @@ mod tests {
 
     const CODE: [u8; 6] = *b"493817";
     const TIME: u32 = 1_793_000_000;
+
+    #[test]
+    fn unlocks_wait_a_second_after_a_wrong_one() {
+        assert!(!in_wait(0, 500, 48_000));
+        assert!(in_wait(1_000, 1_001, 48_000));
+        assert!(in_wait(1_000, 48_999, 48_000));
+        assert!(!in_wait(1_000, 49_000, 48_000));
+        // The count wrapped between the two unlocks.
+        assert!(in_wait(u32::MAX - 10, 100, 48_000));
+        // The audio interrupt is not running, so the count has not moved.
+        assert!(!in_wait(1_000, 1_000, 48_000));
+    }
+
+    #[test]
+    fn only_an_unlock_is_an_unlock() {
+        assert!(is_unlock(&unlock(&CODE, TIME, 660)));
+        let mut get = unlock(&CODE, TIME, 660);
+        get[3] = GET;
+        assert!(!is_unlock(&get));
+        assert!(!is_unlock(&unlock(&CODE, TIME, 660)[..13]));
+        assert!(!is_unlock(&[]));
+    }
 
     fn unlock(code: &[u8; 6], unix_time: u32, zone: i16) -> Vec<u8> {
         let mut packet = vec![b'D', b'R', SETTINGS_CLASS, SET, NUMBER_HIGH, UNLOCK];

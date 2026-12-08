@@ -14,7 +14,8 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Rel
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
     COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, PICTURE,
-    READ, SCREEN, SET, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, gate, presses_play,
+    READ, SCREEN, SET, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, WRONG_CODE, gate, in_wait, is_unlock,
+    presses_play,
 };
 use x8_patch::link_picture::{MOST_PACKETS, MOST_PIXELS, PIXELS, pack};
 use x8_patch::link_read::{MOST_BYTES, allowed};
@@ -47,6 +48,11 @@ static CODE: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 static UNLOCKED: AtomicBool = AtomicBool::new(false);
 /// The time in the last unlock accepted, so that a recorded unlock does not work again.
 static LAST_UNLOCK: AtomicU32 = AtomicU32::new(0);
+/// `BLOCKS` at the last unlock with a wrong check, or 0 for none. Unlocks in the second after it
+/// are dropped without an answer, which limits a phone that tries every check value to one try a
+/// second. `BLOCKS` counts only while the audio interrupt runs. While it stands still there is no
+/// wait: an unlock is never dropped because the count has not moved. Used by the Bluetooth task only.
+static WRONG_AT: AtomicU32 = AtomicU32::new(0);
 
 /// Keep the code that locks the link, or None while the Remote code switch is off.
 pub(super) fn set_link_code(code: Option<[u8; 6]>) {
@@ -82,9 +88,21 @@ pub(super) unsafe extern "C" fn bluetooth_gate_hook(buffer: usize, length: usize
     if let Some(code) = link_code() {
         // SAFETY: the Bluetooth task's buffer of decoded bytes, `length` long.
         let frame = unsafe { core::slice::from_raw_parts_mut(buffer as *mut u8, length) };
+        let now = BLOCKS.load(Relaxed);
+        let is_unlock = is_unlock(frame);
+        let wrong_at = WRONG_AT.load(Relaxed);
+        if is_unlock && wrong_at != 0 {
+            if in_wait(wrong_at, now, blocks_per_second()) {
+                return 0;
+            }
+            WRONG_AT.store(0, Relaxed);
+        }
         let mut unlocked = UNLOCKED.load(Relaxed);
         let mut last_unlock = LAST_UNLOCK.load(Relaxed);
         let decision = gate(&code, frame, &mut unlocked, &mut last_unlock);
+        if is_unlock && frame[6] == WRONG_CODE {
+            WRONG_AT.store(now.max(1), Relaxed);
+        }
         UNLOCKED.store(unlocked, Relaxed);
         LAST_UNLOCK.store(last_unlock, Relaxed);
         match decision {

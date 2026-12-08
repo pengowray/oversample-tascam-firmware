@@ -31,7 +31,9 @@ pub(super) static TASK: AtomicU32 = AtomicU32::new(0);
 pub(super) static SESSION: AtomicU32 = AtomicU32::new(0);
 pub(super) static SESSION_SEEN: AtomicU32 = AtomicU32::new(0);
 /// Button and wheel actions from task 1 for the app, applied by whichever
-/// context runs it: (action << 24) | (value & 0xffffff).
+/// context runs it: (action << 24) | (value & 0xffffff). In DTCM, which is not zeroed: an entry
+/// is written before `ACTIONS_WRITE` lets the reader reach it.
+#[unsafe(link_section = ".dtcm")]
 pub(super) static ACTIONS: [AtomicU32; 32] = [const { AtomicU32::new(0) }; 32];
 pub(super) static ACTIONS_WRITE: AtomicU32 = AtomicU32::new(0);
 pub(super) static ACTIONS_READ: AtomicU32 = AtomicU32::new(0);
@@ -193,7 +195,9 @@ pub(super) static DUMMY_LCDIF: Slot<[u32; 32]> = Slot(UnsafeCell::new(MaybeUnini
 
 // The stack task 1 runs the patch's heavy work on is `spare::PATCH_STACK`.
 
-/// Touches for the app, from task 9: pressed << 31 | x << 16 | y.
+/// Touches for the app, from task 9: pressed << 31 | x << 16 | y. In DTCM, which is not zeroed:
+/// an entry is written before `TOUCH_WRITE` lets the reader reach it.
+#[unsafe(link_section = ".dtcm")]
 pub(super) static TOUCHES: [AtomicU32; 16] = [const { AtomicU32::new(0) }; 16];
 pub(super) static TOUCH_WRITE: AtomicU32 = AtomicU32::new(0);
 pub(super) static TOUCH_READ: AtomicU32 = AtomicU32::new(0);

@@ -31,11 +31,16 @@ pub(super) static TAKE_STARTED: AtomicU32 = AtomicU32::new(0);
 pub(super) static LOG_DUE: AtomicBool = AtomicBool::new(false);
 
 /// Locations for the log, not written yet: one writer (the context running the app) and one reader
-/// (task 4), so the two indices need no lock. A full ring drops new lines.
+/// (task 4), so the two indices need no lock. A full ring drops new lines. The four rings are in
+/// DTCM, which is not zeroed: each entry is written before `ADDED` lets the reader reach it.
 const RING: usize = 16;
+#[unsafe(link_section = ".dtcm")]
 static RING_LOCAL_S: [AtomicU32; RING] = [const { AtomicU32::new(0) }; RING];
+#[unsafe(link_section = ".dtcm")]
 static RING_TZ: [AtomicI32; RING] = [const { AtomicI32::new(0) }; RING];
+#[unsafe(link_section = ".dtcm")]
 static RING_LATITUDE: [AtomicI32; RING] = [const { AtomicI32::new(0) }; RING];
+#[unsafe(link_section = ".dtcm")]
 static RING_LONGITUDE: [AtomicI32; RING] = [const { AtomicI32::new(0) }; RING];
 static WRITTEN: AtomicU32 = AtomicU32::new(0);
 static ADDED: AtomicU32 = AtomicU32::new(0);
