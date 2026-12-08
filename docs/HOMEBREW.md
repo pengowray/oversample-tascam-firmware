@@ -6670,7 +6670,7 @@ From the owner after an evening with B308 and the phone page. First notes from t
 | "Can't pair while hold is on": connecting from the phone page made the X8 flash HOLD (the owner's best memory of it) | The flash is the stock firmware's own notice, not a refusal. `FUN_80d940e0(1)` posts the HOLD notice to the screen, and the stock remote handler `FUN_80d91138` calls it for a phone's command 0x10 when HOLD is on, as start-up does (`FUN_80da0164`). Nothing was found that refuses a connection with HOLD on. Connecting often takes about 3 tries with HOLD off too. To check on the unit: with HOLD on, does the page reach "Connected" after the flash? |
 | Turn the X8's screen off and on from the phone | The patch has a backlight switch for the dimmed screen (B288). |
 | A mono listening option in the bat app, for one earbud | The X8's own mix could do it, but this is wanted for listening only. |
-| Record from 8 s ago, as an option with Record | The stock firmware has PRE REC. Not yet worked out how it applies to takes started from the bat screen or the phone. |
+| Record from 8 s ago, as an option with Record | The stock PRE REC keeps 2.06 s at 192 kHz, from standby only. The stock 8 s mode does not fit a 192 kHz float take on inputs 3 and 4. See "Record from 8 s ago" below. |
 | "Bat record button is a mess": give three plain choices, Stop, Standby (monitor, live listening) and Record, in place of pressing record twice | Done on the phone page 2026-12-09, which is where it was wanted. No firmware change: Standby is the X8's REC button from stopped, and shows only while REC PAUSE is on. |
 | "PS mode is missing a button" | Pitch shift on the phone page. Done 2026-12-09: a PITCH button (mode 5, offered from B275). |
 | A status bar that stays in view while the phone page scrolls: recording or not, levels | Done on the page 2026-12-09: the state row stays at the top, with six small input levels. |
@@ -6684,6 +6684,32 @@ and the time (`link_lock.rs`), so a guess is right 1 time in 65,536 whatever the
 guesses: at 10 packets a second that is about an hour on average. B311 adds a wait of 1 s after each wrong unlock (Step 79), which raises that
 to about 9 hours. Someone who records two unlocks over the air can also work the code out, since 6 digits
 are 1,000,000 codes; 8 digits would not change that. The link's real limit is Bluetooth range.
+
+**Record from 8 s ago.** Read from the stock code on 2026-12-09, nothing run on the unit. Items marked "inferred" were not
+seen in code.
+
+- **The stock PRE REC is a fixed time.** Each track has its own pre-record ring of 99,072 frames at 44.1 and 48 kHz, twice
+  that at 88.2 and 96 kHz and four times at 176.4 and 192 kHz (`FUN_80db5580`, `FUN_80db5da0`): 2.064 s at 192 kHz, with 2
+  tracks or with 6 and the mix. At the start of a take, worker jobs 9 and 10 (`FUN_80dbc458`) write the ring to the file and
+  add its frames to recorder + 0x62c.
+- **It fills only in standby.** The ring is armed on entering recording standby (`FUN_80dd2cfc`) and after a pause
+  (`FUN_80dd4214`). The gate is PRE REC on (settings + 0x18b), settings + 0x215 from 1 to 3 and overdub off; no check of the
+  app was found. Bat and phone takes press the stock REC button, so they use this path: from standby a take gets up to 2 s,
+  and from stopped it gets only what arrived between the first REC and the second.
+- **So 2 s works today without a firmware change:** PRE REC on (the phone page has it in REC SETTINGS), then Standby, then
+  Record.
+- **The stock 8 s mode** is one settings byte, + 0xae6 (inferred: the FIELD app's EXPANDED PRE REC, Bluetooth setting 0x0FFF).
+  With it, `FUN_80db5da0` multiplies the frames by 4, 8.256 s at 192 kHz, and the take gets about 7.9 s. Turning it on
+  (`FUN_80dcee10`) also forces REC PAUSE and PRE REC on and AUTO REC and AUTO MARK off, and REC during a take no longer pauses.
+- **Why it does not fit bat takes as it is.** The pre-record rings are at 0x822f3ad8, 19,021,824 bytes, which is 12 slots of
+  2.064 s in float at 192 kHz, and the main write ring starts right after them. At 8.256 s a float slot is 6,340,608 bytes.
+  If a track's slot number is its track number (inferred), tracks 1 to 3 fit in float and 1 to 4 in 24-bit, and inputs 3 and 4
+  are the third and fourth tracks: a float take on them would write over the main ring. No guard was seen. Six tracks and the
+  mix in float need 50.7 MB.
+- **No spare 12 MB of SDRAM was found.** The only large block is the main write ring (8.256 s a track). Making it shorter
+  would leave less room for a slow card.
+- **To find out next:** which slot each track uses, so that a 2-track take on inputs 3 and 4 could have the first two slots
+  (12.7 MB for 8 s in float fits the 19 MB); and what job 0x55 (the 0x0FFF setter at 0x80dc3480) checks.
 
 **Headphone volume from the phone.** The stock firmware has one digital level for everything it plays: CAMERA SETTINGS >
 OUTPUT LEVEL, 0 dB to -10 dB in 1 dB steps (settings + 0x253, Bluetooth message 0x0F31). `FUN_000168d4` in ITCM turns the
