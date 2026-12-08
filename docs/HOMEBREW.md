@@ -2366,7 +2366,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 ## Step 79 test file: unlocks wait 1 s after a wrong Remote code (not installed)
 
 B311 is B310 plus a wait in the Bluetooth lock. `work/patch86/#PortaX8_0311.203`, SHA-256
-`abfa5833123e13681edd7b259956525c5b1ae34e3026ce94ff8b55e08a4ea73e`. All the checks in `tools/x8patch.py` pass, the crate's 110
+`a423d9b14c2fb205ca3194f98d5d8251e4dac761e297c53bad9630fab3903682`. All the checks in `tools/x8patch.py` pass, the crate's 110
 tests pass, and `tools/x8emu_watch.py` gives the same counts as for B310. Not run on the unit.
 
 **The wait.** An unlock packet whose check is wrong starts a wait of 1 second. An unlock that arrives during the wait is dropped
@@ -2375,23 +2375,44 @@ tries at most, 32,768 on average: about 9 hours at one a second, where it was ab
 `link_lock::in_wait` holds the rule and has a test; `bluetooth_gate_hook` keeps the time of the last wrong unlock in `WRONG_AT`.
 
 **How the second is measured.** In audio blocks (`BLOCKS`, which the audio hook advances 48,000 times a second at 192 kHz). The
-count stands still while the audio interrupt is not running. An unlock is never dropped when the count has not moved since the
-wrong one, so a stopped count cannot lock a phone out. A packet takes about 1.5 ms to arrive, far longer than a block, so while
-audio runs the count always moves between two packets.
+count stands still while the audio interrupt is not running, and a count that stopped during a wait would stay inside it. So
+an unlock is dropped only if the count has moved since the wrong unlock and since the last unlock dropped (`DROPPED_AT`): with
+a stopped count, the second try gets through. A packet takes about 1.5 ms to arrive, far longer than a block, so while audio
+runs the count always moves between two packets.
 
-**What the phone page shows.** A dropped unlock gets no answer, so the page reports that the X8 did not answer. Typing a
-corrected code takes longer than a second, so the page was not changed.
+**What the phone page shows.** A dropped unlock gets no answer. What the page says then was not checked. Typing a corrected
+code takes longer than a second, so the page was not changed.
 
 **Room for it.** The patch region was full: B310's last buffer ended at 0x81900000 exactly. The four location log rings, the
 action queue and the touch queue (448 bytes) moved from the patch region to DTCM. DTCM is not zeroed at start-up. That is
 safe for these six because each entry is written before its write index lets the reader reach it; the indices themselves stay
-in zeroed memory. After B311 the patch region has 144 bytes free and DTCM 836. The next feature needs more: the 307 KB
+in zeroed memory. After B311 the patch region has 88 bytes free and DTCM 836. `bluetooth_gate_hook` grew from 364 to 734 bytes for this (the
+compiler lays the inlined `gate` out differently); keeping `is_unlock` out of line made it larger still. The next feature needs more: the 307 KB
 off-screen frame (`FRAME`) is the largest thing that could move out of the region.
 
 ## Step 78 test file: a fix for a UART interrupt that never stops (installed 2026-12-09)
 
 B310 is B309 plus a fix in the stock UART driver. The fault is the likely cause of the B308 freeze (Step 76), and it is in TASCAM's
-firmware, not in the patch. It has not been seen on the unit: it was found by reading the code, and the B308 rows fit it.
+firmware, not in the patch. The fault itself has not been seen on the unit: it was found by reading the code, and the B308 rows
+fit it.
+
+**On the unit, 2026-12-09.** Installed by the owner; the phone page shows B310 and the repair count reads 0. A soak from a PC
+(Chrome on Linux, the live phone page) was still running when this was written: a 192 kHz take from BAT DETECTOR, a screen
+picture read every 20 s, the count and `BLOCKS` read each round, and 200-byte memory reads up to 4 times a second. After 18
+minutes of the take: 54 pictures and 2,034 memory reads, none failed, count 0, `BLOCKS` advancing 48,000 a second. A count of
+0 means the race was not seen. It does not confirm the fix: B307 and B308 also ran 20 minutes without a freeze.
+
+**Open from the first try at that soak.** The script dropped the link and connected again after a minute, and from then the
+page got no answers for about 4 minutes while its button still showed a connection. `Record` pressed in that time reported
+"no answer from the X8", but the X8 later showed a stopped take of 4 min 9 s, which fits a take that started at that press
+and ended when the page was reloaded. So the X8 seems to have carried out commands while its replies did not reach the page.
+Whether the replies were lost in the X8, the adapter or Chrome is not known. `BLOCKS` showed no restart. To repeat: drop the
+link, connect again with the page's own button, and see whether replies come back. Chrome on Linux connects to a remembered
+X8 only while BlueZ lists it, so `bluetoothctl --timeout 170 scan on` has to be running.
+
+**The phantom prompt.** After that, the X8 was in MANUAL showing the stock "PHANTOM: ON, Are you sure?" prompt, and `Record`
+and `BAT DETECTOR` from the page did nothing until it was answered (NO, from the page's picture). What raised the prompt was
+not seen; the page's `BAT DETECTOR` button had been pressed shortly before.
 
 ### The UART transmit interrupt that never stops
 
@@ -6715,7 +6736,8 @@ seen in code.
 OUTPUT LEVEL, 0 dB to -10 dB in 1 dB steps (settings + 0x253, Bluetooth message 0x0F31). `FUN_000168d4` in ITCM turns the
 value v into the output gain target -10^(-v/20) (state + 0x230), and the audio routine multiplies every output frame by the
 smoothed gain at 0x29ed8. The bat app's output is multiplied by the same gain (`audio_hook`), so one value covers MANUAL, the
-players and the bat screen, and changing between them is not a jump in level. The MCU sends one stereo pair, so the speaker
+players and the bat screen, and changing between them is not a jump in level. USB mode 3 sets the gain to full (-1.0) whatever the level, which would be a
+jump from a low level. The MCU sends one stereo pair, so the speaker
 and the line output get quieter too. Recorded files are not changed.
 
 1. **Phone page, no firmware change.** OUTPUT LEVEL and OUTPUT (LINE, CAMERA) are in the page's I/O SETTINGS list (batchi-chime

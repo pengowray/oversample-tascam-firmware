@@ -50,9 +50,11 @@ static UNLOCKED: AtomicBool = AtomicBool::new(false);
 static LAST_UNLOCK: AtomicU32 = AtomicU32::new(0);
 /// `BLOCKS` at the last unlock with a wrong check, or 0 for none. Unlocks in the second after it
 /// are dropped without an answer, which limits a phone that tries every check value to one try a
-/// second. `BLOCKS` counts only while the audio interrupt runs. While it stands still there is no
-/// wait: an unlock is never dropped because the count has not moved. Used by the Bluetooth task only.
+/// second. `BLOCKS` counts only while the audio interrupt runs. Used by the Bluetooth task only.
 static WRONG_AT: AtomicU32 = AtomicU32::new(0);
+/// `BLOCKS` at the last unlock dropped by the wait. If the audio interrupt stops during the wait,
+/// the count stays inside it for good; the second unlock to arrive at the same count is let through.
+static DROPPED_AT: AtomicU32 = AtomicU32::new(0);
 
 /// Keep the code that locks the link, or None while the Remote code switch is off.
 pub(super) fn set_link_code(code: Option<[u8; 6]>) {
@@ -92,7 +94,8 @@ pub(super) unsafe extern "C" fn bluetooth_gate_hook(buffer: usize, length: usize
         let is_unlock = is_unlock(frame);
         let wrong_at = WRONG_AT.load(Relaxed);
         if is_unlock && wrong_at != 0 {
-            if in_wait(wrong_at, now, blocks_per_second()) {
+            // An unlock is dropped only if the count has moved since the last one dropped.
+            if in_wait(wrong_at, now, blocks_per_second()) && DROPPED_AT.swap(now, Relaxed) != now {
                 return 0;
             }
             WRONG_AT.store(0, Relaxed);
