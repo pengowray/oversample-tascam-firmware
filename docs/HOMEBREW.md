@@ -2444,19 +2444,28 @@ What the rows show:
   (0x80DE0A2C to 0x80DE0A5A) that waits up to 250 µs for the UART ring to hold 4 bytes. The ring held 1 byte (r0).
 - **The rows say nothing about the DSP task.**
 
-Three causes fit, and the rows cannot tell them apart:
+**Everything was frozen:** the buttons did nothing and the power switch did not turn the X8 off. The phone page had been in use over
+Bluetooth shortly before; what was last done on it is not known. So a task with a priority above task 1 (15) kept the processor, and the
+Bluetooth task (priority 3) is the one the rows show. B306's freeze (Step 74) also came while the phone page was in use, and may be the
+same fault.
 
-1. **The ITCM check failed.** `itcm_still_ok` then returns false for good. The DSP task sleeps 20 ms and tries again, forever, without
-   drawing, without answering the phone (`run_bluetooth`) and without writing `LOAD_SECOND`. The stock screens and buttons would still
-   work, and the headphones would be silent.
-2. **The Bluetooth task kept the processor.** Its priority (3) is above task 1 (15) and the DSP task (16), and its wait loop does not
-   sleep. Each wait is at most 250 µs, so this needs a steady stream of bytes from the module. The buttons would not work either.
-3. **The DSP task was waiting in a call that did not return.**
+Why the Bluetooth task did not sleep is not known. What was checked in the stock code:
 
-Not known: whether the buttons still worked, whether a phone was connected before the rows appeared, and whether the 39:31 take had ended.
+- Its read loop sleeps only when the UART ring is empty: it then asks for 4 bytes and waits for them. With 1 to 3 bytes in the ring it
+  reads them, and then waits without sleeping, up to 250 µs for each byte read, for the ring to hold 4 bytes.
+- So it keeps the processor only while bytes keep arriving, about 4,000 a second or more, or while a fault makes the read return at
+  once. Neither was found. The ring had been given 13 bytes since it was last restarted (r2), and 12 had been read.
+- The phone page is an unlikely source of that many bytes: `x8_bt.js` sends one write at a time and waits for each.
+- The patch sends its packets from task 1 through the stock sender, which sleeps while it waits. The patch reads nothing from the UART.
+- Two tasks each asleep waiting for the other would leave the buttons working, so that kind of deadlock is ruled out. Not ruled out:
+  the Bluetooth task trying again and again for something that only a lower task can finish.
 
-To do in the next build: `watch` should show the DSP task's own saved registers and stack, and whether the ITCM check has failed. Its
-first row should not say `X8 STOPPED`, because `watch` stops nothing.
+To do in the next build, so that the next freeze shows its cause:
+
+- `watch` should show several addresses of the running task, read a second apart, and the Bluetooth driver's state: `driver + 0x63E`,
+  `+ 0x648`, `+ 0x630`, the ring's two positions a second apart, and the UART's status register.
+- `watch` should also show the DSP task's own saved registers, and whether the ITCM check has failed.
+- Its first row should not say `X8 STOPPED`, because `watch` stops nothing.
 
 ## Step 75 test file: a crash screen (installed 2026-12-07, no crash so far)
 
