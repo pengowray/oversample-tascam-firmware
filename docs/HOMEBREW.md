@@ -6697,7 +6697,8 @@ and the line output get quieter too. Recorded files are not changed.
 2. **A wider range, in the firmware.** `FUN_000168d4` refuses values of 11 and over (`cmp r0, #0xb` at 0x168d4). Raising that
    limit to 41 gives 0 dB to -40 dB with the stock arithmetic. ITCM is RAM, so the patch would write the 2 bytes at start-up.
    (`x8patch.py` cannot change them in the update file: the packed ITCM run does not hold them as plain bytes.) The stock limit of 10 in
-   the settings table (entry 8) has to rise with it, or message 0x0F31 will refuse the new values.
+   the page's range table (entry 8, 12-byte entries in RAM: `work/notes/bluetooth-settings.md`) has to rise with it, or
+   message 0x0F31 will refuse the new values. That table is in RAM too, so it is a second write at start-up.
 3. **To check before building step 2.** What CAMERA SETTINGS draws for a value over 10, and whether its screen writes the
    value back. Whether a USER SETTINGS preset or power-on clamps the byte. How the headphone amplifier's own noise sounds with
    the dial high and the level 30 dB down.
