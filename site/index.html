@@ -86,7 +86,8 @@
     <legend class="sr">Update file to make</legend>
     <label class="kind"><input type="radio" name="kind" value="bat" checked>
       <span><strong>Bat detector, Oversample edition</strong>
-        <span class="about">TASCAM's V2.03 with BAT DETECTOR and BAT PLAYBACK added. <span id="bat-build"></span></span></span></label>
+        <span class="about">TASCAM's V2.03 with BAT DETECTOR and BAT PLAYBACK added. <span id="bat-build"></span>
+          <a href="#adds">What it adds</a></span></span></label>
     <label class="kind"><input type="radio" name="kind" value="fix">
       <span><strong>TASCAM V2.03 with the Bluetooth freeze fix only</strong>
         <span class="about">No bat detector. One change to TASCAM's firmware: a fix for a freeze that can happen
@@ -115,6 +116,23 @@
     <li>Delete the update file from the <code>UTILITY</code> folder.</li>
   </ol>
   <p>To go back to stock, install TASCAM's <code>#PortaX8_0217.203</code> the same way (not yet tried).</p>
+
+  <h2 id="adds">What the bat detector adds</h2>
+  <ul>
+    <li><strong>BAT DETECTOR:</strong> listen to bats live in headphones while the X8 records 192 kHz WAV files as usual.</li>
+    <li><strong>Listening modes:</strong> heterodyne (HET), comb (COMB, which needs no tuning), frequency division (FD),
+      time expansion (TE), pitch shift (PITCH) and 1:1.</li>
+    <li><strong>Waterfall:</strong> 0 to about 96 kHz, with bat calls, steady tones, audible sounds and clicks marked
+      as they are detected.</li>
+    <li><strong>Auto volume</strong> for the headphones, with a Bats only choice that is silent between calls.</li>
+    <li><strong>BAT PLAYBACK:</strong> plays the WAV files on the card through the same listening modes.</li>
+    <li><strong>GUANO metadata</strong> in each WAV file: start time, length, each input's source, gain and level,
+      and the phone's location when known.</li>
+    <li><strong>Phone remote:</strong> <a href="https://remote.oversample.com/#x8">remote.oversample.com</a> plays
+      sounds that set the X8's clock, start and stop recording, and change the listening mode.</li>
+  </ul>
+  <p>TASCAM's own apps and settings stay as they are. BAT DETECTOR and BAT PLAYBACK take the place of USER SETTINGS 2
+    and 3 on the LAUNCHER.</p>
 
   <h2 id="table-title">This build</h2>
   <table>

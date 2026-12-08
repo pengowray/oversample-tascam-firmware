@@ -2493,10 +2493,24 @@ connect 10 s after a Disconnect on the same page load:
 | 10:28:30 AM | connected in 22 s on the second `gatt.connect`, replies |
 | 10:29:08 AM | "X8 not found" after 14.5 s: Chrome refused two `gatt.connect` calls in a row |
 
-No connection was silent in these, so the replacement of a silent connection has still only run against the fake X8, and
-3 tries do not show whether turning the notifications off before a disconnect prevents the fault. For the third try's
-failure the page now tries a remembered X8 up to 4 times in 40 s, up from 2 in 25 s (batchi-chime 453505a, not pushed,
-not tried on an X8). Not tried on a phone.
+For the third try's failure the page now tries a remembered X8 up to 4 times in 40 s, up from 2 in 25 s (batchi-chime
+453505a, pushed). With that, 6 more connects from one page load, 10:48 to 10:53 AM:
+
+| Connect | Result |
+|---|---|
+| 1 | connected in 5 s, replies |
+| 2 to 5 | connected in 35, 22, 30 and 30 s, on the second or third `gatt.connect`, replies |
+| 6 | "X8 not found" after 77 s and 3 `gatt.connect` calls |
+
+No connection was silent in the 9 tries with the new page (the old page: 1 silent in 3). That is too few to say that
+turning the notifications off before a disconnect prevents the fault, and the replacement of a silent connection has still
+only run against the fake X8. Chrome on Linux stays slow and sometimes fails to find the X8 on a later connect of a page
+load; a reload has connected every time. Not tried on a phone.
+
+**A second copy of the X8 on a phone, 2026-12-09.** The owner's phone connected to the X8 as a new device, without its
+Remote code, so the bat commands did not show. When the remembered id does not connect, the chooser opens on the next press,
+and that press added the X8 again in place of giving the selected X8 its new id. Fixed in batchi-chime 67a3fdf (pushed,
+tried with the fake X8).
 
 **The phantom prompt.** After that, the X8 was in MANUAL showing the stock "PHANTOM: ON, Are you sure?" prompt, and `Record`
 and `BAT DETECTOR` from the page did nothing until it was answered (NO, from the page's picture). What raised the prompt was
