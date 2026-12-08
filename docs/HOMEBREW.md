@@ -2363,6 +2363,37 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 77 test file: a watch screen that shows what keeps the processor (not installed)
+
+`work/patch84/#PortaX8_0309.203` (B309, SHA-256 `b687802b…aad7df5976`). This file is B308 (Step 76) plus the change below. All the checks
+in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder. **The new code has not run
+in an emulator or on the unit.** It is for finding the cause of B308's freeze (Step 76).
+
+When a bat screen is open and the DSP task has not run for 8 s, the audio interrupt looks at 16,384 of its own calls (0.34 s at
+192 kHz) and then, 10 s after the DSP task's last pass, draws the rows. The first row is now `Bat screen stuck. Photograph this.`
+The rows after a fault are as before.
+
+| Row | Words |
+|---|---|
+| p, r | As before: pc, lr, xPSR and the stack pointer, then r0 to r3, of the task that the audio interrupt stopped when the rows were drawn. |
+| n | How many of the 16,384 (0x4000) calls had interrupted another handler. In how many the task underneath was the stock Bluetooth task. The lowest and the highest address at which that task had stopped (`ffffffff` and 0 when it was never underneath). |
+| a | The interrupts that were being handled in any of those calls: IABR0 to IABR3, a bit for each interrupt. |
+| b | The build number with 1 in the low half, or 3 when the ITCM check has failed. IABR4. The Bluetooth UART's STAT and CTRL (0 while the UART's clock is off). |
+| u | The word at `driver + 0x63C` (the Bluetooth driver's state is its high half: 0x012D with a phone connected). `driver + 0x648`. The UART ring's two positions (`handle + 0x20`: where the next byte goes in the low half, where the next read starts in the high half). The word at `handle + 0x2C` (its second byte is 3 while a read waits for bytes). |
+| s | As before: likely return addresses on the stack. |
+
+How to read them:
+
+- **A Bluetooth task that never sleeps:** the second word of n is near 0x4000, and the two addresses are both inside the task
+  (0x80DE07F8 to 0x80DE1608) or in what it calls. The first word of n is low.
+- **An interrupt that comes without end:** the first word of n is near 0x4000, and the a row has that interrupt's bit: bit 23 of
+  IABR0 for the Bluetooth UART (interrupt 23), bit 17 of IABR2 for GPIO1 pins 16 to 31 (interrupt 81). The audio interrupt's own bit
+  is always there. SysTick, PendSV and SVC have no bit, so a high first word with no other bit means one of those.
+- **Another task keeps the processor:** both words of n are low. The p row and the s rows then show which task.
+- **The ITCM check failed:** b's low half is 3. Nothing was looked at, because only the ITCM copy of the audio hook looks.
+
+**Memory.** The patch region is full to within 16 bytes: the first try was 64 bytes too large. The counts are in DTCM (32 bytes).
+
 ## Step 76 test file: larger rings for takes with many tracks (installed 2026-12-08; crash screen seen 2026-12-09)
 
 `work/patch83/#PortaX8_0308.203` (B308, SHA-256 `71aa0abe…d30c0e06`). This file is B307 (Step 75) plus the change below and the smaller
@@ -2445,8 +2476,9 @@ What the rows show:
 - **The rows say nothing about the DSP task.**
 
 **Everything was frozen:** the buttons did nothing and the power switch did not turn the X8 off. The phone page had been in use over
-Bluetooth shortly before; what was last done on it is not known. So a task with a priority above task 1 (15) kept the processor, and the
-Bluetooth task (priority 3) is the one the rows show. B306's freeze (Step 74) also came while the phone page was in use, and may be the
+Bluetooth shortly before; what was last done on it is not known. So a task with a priority above task 1 (15), or an interrupt that
+came again and again, kept the processor. The Bluetooth task (priority 3) is the task the rows show, and it would be the task shown in
+both cases: with an interrupt it is only the task that was running when the interrupts began. B306's freeze (Step 74) also came while the phone page was in use, and may be the
 same fault.
 
 Why the Bluetooth task did not sleep is not known. What was checked in the stock code:
@@ -2460,7 +2492,7 @@ Why the Bluetooth task did not sleep is not known. What was checked in the stock
 - Two tasks each asleep waiting for the other would leave the buttons working, so that kind of deadlock is ruled out. Not ruled out:
   the Bluetooth task trying again and again for something that only a lower task can finish.
 
-**A likely cause: a send that waits for the adapter for ever (not confirmed).** The stock set-up of the Bluetooth UART (the
+**One idea, tested below and not confirmed: a send that waits for the adapter for ever.** The stock set-up of the Bluetooth UART (the
 configuration at `driver + 0x28`, 0x81917C5C) has hardware flow control on in both directions: `enableRxRTS` and `enableTxCTS` are 1, at
 115,200 baud. With CTS on, the UART stops sending in the middle of a packet for as long as the adapter says it is full. The stock UART
 write (`FUN_80e0163c`) then waits for the end of the packet without a time limit, and the task that called it holds the sender's lock.
@@ -2482,7 +2514,7 @@ script in the page stopped the page's grants of credits, so the adapter could pa
 |---|---|
 | No credits, with only the stock status packets arriving (about 13 a second) | The packets stopped after 130 more. The page ended the connection. After a new connection the X8 answered. |
 | No credits, with 90 requests for a picture of the screen (8 packets each) in 20 s | The same: the X8 answered after a new connection. |
-| A loop of connections, each with picture requests and then a sudden end, some without credits | 6 rounds in 6 min, no freeze. The PC's connections often failed or got no credits just after an earlier one ended, so this test says little. |
+| A loop of connections, each with picture requests and then a sudden end, some without credits | 10 rounds in 16 min, no freeze. In 6 of them the adapter gave no credits just after the earlier connection ended, so this test says little. |
 
 So the send that waits for the adapter does not explain the freeze by itself.
 
@@ -2494,21 +2526,21 @@ Bluetooth", and for V2.02 "operation stability has been improved in other ways".
 
 **V2.03's Bluetooth code is V2.01's.** Compared byte for byte, the Bluetooth task (`FUN_80de07f8`), the AT parser, the sender and the
 UART driver differ only in the offsets of their calls. The task has priority 3 and 3 KB of stack in both. So whatever TASCAM changed in
-V2.02 was somewhere else, and a fault in this code would still be there.
+V2.02 was somewhere else, and a fault in this code would still be there. The task table (priorities and stack sizes) is the same too,
+and the code in ITCM, which includes the kernel, has the same length and differs in 672 bytes, as moved addresses would.
 
 **A fault in the stock packet reader, found while reading (not the cause of this freeze).** `FUN_80d90d58` adds a payload packet's
 length to its place in the frame in 16 bits. A payload packet (class 0xF0) with a length of 0xFFF2 would leave the place where it was,
 and the Bluetooth task would read the same packet for ever. The rows of this freeze show the task outside that function. With the
 Remote code on, the patch drops such a packet from a phone that has not given the code.
 
-To do in the next build, so that the next freeze shows its cause:
+**An interrupt that comes again and again would look the same.** The adapter has a status pin on GPIO1_IO24 with an interrupt
+(`FUN_80de074a`, interrupt 81), and the UART has its own (interrupt 23). If one of them came without end, no task would run, and
+the rows would show whichever task was running when it began. The stock UART handler (`FUN_80e021cc`) clears every flag it enables, so
+no fault was found there. B308's rows cannot tell this from a task that never sleeps. B309's rows can (Step 77).
 
-- `watch` should show several addresses of the running task, read a second apart, and the Bluetooth driver's state: `driver + 0x63E`,
-  `+ 0x648`, `+ 0x630`, the ring's two positions a second apart, and the UART's status register.
-- `watch` should also show the DSP task's own saved registers, and whether the ITCM check has failed.
-- To consider: give the Bluetooth task a priority below task 1's. A Bluetooth task that never sleeps would then stop Bluetooth and
-  the bat screen, and the buttons and the take would go on.
-- Its first row should not say `X8 STOPPED`, because `watch` stops nothing.
+Still to consider: give the Bluetooth task a priority below task 1's. A Bluetooth task that never sleeps would then stop Bluetooth and
+the bat screen, and the buttons and the take would go on. It would not help against an interrupt.
 
 ## Step 75 test file: a crash screen (installed 2026-12-07, no crash so far)
 
