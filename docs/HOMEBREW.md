@@ -2367,7 +2367,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 B312 is B311 without `Older COMB (3 frequencies)`, which the owner asked to drop (2026-12-09). `work/patch87/#PortaX8_0312.203`,
 SHA-256 `af79b097e1ce83345f2a10adc0b3f1631fe8e4c0c2e1759d1fa6dc16cd9e729b`. All the checks in `tools/x8patch.py` pass,
-bat-app's 237 tests and x8-patch's 110 pass, and `tools/x8emu_watch.py` gives the same counts as for B310. Not run on the unit.
+bat-app's 237 tests and x8-patch's 110 pass, and `tools/x8emu_watch.py` gives the same counts as for B310. Installed by the owner 2026-12-09 and running; the phone page shows B312.
 
 - **Gone:** the switch on SETTINGS > Sound, the 3-frequency comb and its tuning with the wheel and on the waterfall, and COMB's
   `Tuned to ... kHz` line. COMB is the one that covers all frequencies from Lowest bat call up.
