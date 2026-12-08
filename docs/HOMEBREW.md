@@ -2363,7 +2363,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 76 test file: larger rings for takes with many tracks (installed 2026-12-08)
+## Step 76 test file: larger rings for takes with many tracks (installed 2026-12-08; crash screen seen 2026-12-09)
 
 `work/patch83/#PortaX8_0308.203` (B308, SHA-256 `71aa0abe…d30c0e06`). This file is B307 (Step 75) plus the change below and the smaller
 SDRAM copy of the audio hook (commit `68bff42`). All the checks in `tools/x8patch.py` pass, and two builds give the same file,
@@ -2423,6 +2423,40 @@ input ring, and `HOLD_UP_MOST` (0x8188FF70) is the longest, in blocks of 1/48,00
 - The audio hook's part is 5.3 to 7.1% of the processor. CPU tests on earlier builds read 7%.
 
 Not checked: the headphones in each mode and BAT PLAYBACK by ear, and a long take.
+
+**The crash screen appeared on B308 (2026-12-09). The cause is not known.** The X8 had been on for about 2 hours with a bat screen (COMB)
+open, with a few takes. The last take was 39:31 long. Afterwards a phone could connect over Bluetooth but got no answers. The rows:
+
+```
+p 80de0a40 80de0a41 21000000 81d781d8
+r 00000001 81918a6c 0000000d 00000031
+f 00000000 00000000 00000000 00000000
+b 01340001 00000000 00000000 00000000
+s 0002c4bb 00030e75 00000000 00000000
+```
+
+What the rows show:
+
+- **It was not a fault.** The `b` row ends in 1, so `crash::watch` drew the screen: the DSP task had not written `LOAD_SECOND` for 8 s.
+  The `f` row is 0.
+- **The task that was running was the stock Bluetooth task** (`FUN_80de07f8`, priority 3, stack 0x81D776F4 to 0x81D782F4). `watch` shows
+  the task that the audio interrupt stopped, which is not always the DSP task. The Bluetooth task was at 0x80DE0A40, in the loop
+  (0x80DE0A2C to 0x80DE0A5A) that waits up to 250 µs for the UART ring to hold 4 bytes. The ring held 1 byte (r0).
+- **The rows say nothing about the DSP task.**
+
+Three causes fit, and the rows cannot tell them apart:
+
+1. **The ITCM check failed.** `itcm_still_ok` then returns false for good. The DSP task sleeps 20 ms and tries again, forever, without
+   drawing, without answering the phone (`run_bluetooth`) and without writing `LOAD_SECOND`. The stock screens and buttons would still
+   work, and the headphones would be silent.
+2. **The Bluetooth task kept the processor.** Its priority (3) is above task 1 (15) and the DSP task (16), and its wait loop does not
+   sleep. Each wait is at most 250 µs, so this needs a steady stream of bytes from the module. The buttons would not work either.
+3. **The DSP task was waiting in a call that did not return.**
+
+Not known: whether the buttons still worked, whether a phone was connected before the rows appeared, and whether the 39:31 take had ended.
+
+To do in the next build: `watch` should show the DSP task's own saved registers and stack, and whether the ITCM check has failed. Its
+first row should not say `X8 STOPPED`, because `watch` stops nothing.
 
 ## Step 75 test file: a crash screen (installed 2026-12-07, no crash so far)
 
