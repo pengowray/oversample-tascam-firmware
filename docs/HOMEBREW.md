@@ -2363,7 +2363,32 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 78 test file: a fix for a UART interrupt that never stops (not installed)
+## Step 79 test file: unlocks wait 1 s after a wrong Remote code (not installed)
+
+B311 is B310 plus a wait in the Bluetooth lock. `work/patch86/#PortaX8_0311.203`, SHA-256
+`abfa5833123e13681edd7b259956525c5b1ae34e3026ce94ff8b55e08a4ea73e`. All the checks in `tools/x8patch.py` pass, the crate's 110
+tests pass, and `tools/x8emu_watch.py` gives the same counts as for B310. Not run on the unit.
+
+**The wait.** An unlock packet whose check is wrong starts a wait of 1 second. An unlock that arrives during the wait is dropped
+without an answer, whether its check is right or wrong. The check is 16 bits, so a phone that tries every value needs 65,536
+tries at most, 32,768 on average: about 9 hours at one a second, where it was about 55 minutes at 10 packets a second.
+`link_lock::in_wait` holds the rule and has a test; `bluetooth_gate_hook` keeps the time of the last wrong unlock in `WRONG_AT`.
+
+**How the second is measured.** In audio blocks (`BLOCKS`, which the audio hook advances 48,000 times a second at 192 kHz). The
+count stands still while the audio interrupt is not running. An unlock is never dropped when the count has not moved since the
+wrong one, so a stopped count cannot lock a phone out. A packet takes about 1.5 ms to arrive, far longer than a block, so while
+audio runs the count always moves between two packets.
+
+**What the phone page shows.** A dropped unlock gets no answer, so the page reports that the X8 did not answer. Typing a
+corrected code takes longer than a second, so the page was not changed.
+
+**Room for it.** The patch region was full: B310's last buffer ended at 0x81900000 exactly. The four location log rings, the
+action queue and the touch queue (448 bytes) moved from the patch region to DTCM. DTCM is not zeroed at start-up. That is
+safe for these six because each entry is written before its write index lets the reader reach it; the indices themselves stay
+in zeroed memory. After B311 the patch region has 144 bytes free and DTCM 836. The next feature needs more: the 307 KB
+off-screen frame (`FRAME`) is the largest thing that could move out of the region.
+
+## Step 78 test file: a fix for a UART interrupt that never stops (installed 2026-12-09)
 
 B310 is B309 plus a fix in the stock UART driver. The fault is the likely cause of the B308 freeze (Step 76), and it is in TASCAM's
 firmware, not in the patch. It has not been seen on the unit: it was found by reading the code, and the B308 rows fit it.
@@ -6650,15 +6675,34 @@ From the owner after an evening with B308 and the phone page. First notes from t
 | "PS mode is missing a button" | Pitch shift on the phone page. Done 2026-12-09: a PITCH button (mode 5, offered from B275). |
 | A status bar that stays in view while the phone page scrolls: recording or not, levels | Done on the page 2026-12-09: the state row stays at the top, with six small input levels. |
 | Give the phone the Remote code from the X8 with a "pair" confirmation on its screen, in place of typing 6 digits | Keep the code step apart from Bluetooth pairing, as it is now. See the note on the code's strength below. |
-| Headphone volume from the phone | The dial would stay high and the software would turn the level down, in the bat app and in MANUAL at least, so that changing between them is not a jump in level. |
+| Headphone volume from the phone | The dial would stay high and the software would turn the level down, in the bat app and in MANUAL at least, so that changing between them is not a jump in level. The stock firmware already has such a level: see "Headphone volume from the phone" below. |
 | Chrome drops the connection whenever the phone changes to another app | Chrome ends a page's Bluetooth connection when the page is hidden. Done on the page 2026-12-09: it connects again by itself when shown (not yet used with a real X8). |
 | Another Bluetooth device showed in the chooser once | The chooser's filter is the names "Portacapture X8" and "Portacapture X6", or any device that advertises the adapter's serial service (for an adapter with another name). Another product with the same u-blox module passes that last one. Dropping it would hide such devices. |
 
 **How strong the Remote code is.** More digits would not help much. An unlock packet carries a 16-bit check made from the code
 and the time (`link_lock.rs`), so a guess is right 1 time in 65,536 whatever the code's length, and nothing limits the number of
-guesses: at 10 packets a second that is about an hour on average. A wait after each wrong unlock (1 s, say) would raise that
-to about 9 hours for 2 lines of code. Someone who records two unlocks over the air can also work the code out, since 6 digits
+guesses: at 10 packets a second that is about an hour on average. B311 adds a wait of 1 s after each wrong unlock (Step 79), which raises that
+to about 9 hours. Someone who records two unlocks over the air can also work the code out, since 6 digits
 are 1,000,000 codes; 8 digits would not change that. The link's real limit is Bluetooth range.
+
+**Headphone volume from the phone.** The stock firmware has one digital level for everything it plays: CAMERA SETTINGS >
+OUTPUT LEVEL, 0 dB to -10 dB in 1 dB steps (settings + 0x253, Bluetooth message 0x0F31). `FUN_000168d4` in ITCM turns the
+value v into the output gain target -10^(-v/20) (state + 0x230), and the audio routine multiplies every output frame by the
+smoothed gain at 0x29ed8. The bat app's output is multiplied by the same gain (`audio_hook`), so one value covers MANUAL, the
+players and the bat screen, and changing between them is not a jump in level. The MCU sends one stereo pair, so the speaker
+and the line output get quieter too. Recorded files are not changed.
+
+1. **Phone page, no firmware change.** OUTPUT LEVEL and OUTPUT (LINE, CAMERA) are in the page's I/O SETTINGS list (batchi-chime
+   76e0af7, tried with the fake X8 only, not pushed). 10 dB is a small range for a volume control.
+2. **A wider range, in the firmware.** `FUN_000168d4` refuses values of 11 and over (`cmp r0, #0xb` at 0x168d4). Raising that
+   limit to 41 gives 0 dB to -40 dB with the stock arithmetic. ITCM is RAM, so the patch would write the 2 bytes at start-up,
+   or `x8patch.py` would change them in the packed ITCM run if they are stored as plain bytes there. The stock limit of 10 in
+   the settings table (entry 8) has to rise with it, or message 0x0F31 will refuse the new values.
+3. **To check before building step 2.** What CAMERA SETTINGS draws for a value over 10, and whether its screen writes the
+   value back. Whether a USER SETTINGS preset or power-on clamps the byte. How the headphone amplifier's own noise sounds with
+   the dial high and the level 30 dB down.
+4. **Then the page** gets one volume slider in the part that stays in view, in place of the I/O SETTINGS row.
+
 
 ## Tools needed
 
