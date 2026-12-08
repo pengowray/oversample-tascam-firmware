@@ -2363,6 +2363,74 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 78 test file: a fix for a UART interrupt that never stops (not installed)
+
+B310 is B309 plus a fix in the stock UART driver. The fault is the likely cause of the B308 freeze (Step 76), and it is in TASCAM's
+firmware, not in the patch. It has not been seen on the unit: it was found by reading the code, and the B308 rows fit it.
+
+### The UART transmit interrupt that never stops
+
+The Bluetooth adapter's UART (LPUART4) is driven by NXP's `fsl_lpuart` driver. Two interrupt enables in the UART's control register
+(CTRL, base + 0x18) matter here: TIE (bit 23), for "the transmit register has room", and TCIE (bit 22), for "the last byte has gone".
+
+1. Task 1 starts a send. `FUN_80e01f2a` stores the bytes and their count in the driver's handle and turns TIE on.
+2. The interrupt handler `FUN_80e021cc` writes bytes into the UART while the handle's count (handle + 4) is not 0. When the count
+   reaches 0 it turns TIE off and TCIE on.
+3. The Bluetooth task changes other bits of CTRL while it reads: it loads CTRL, changes the value and stores it, with interrupts
+   left on. The pairs are at 0x80e02048 and 0x80e02050, 0x80e0210c and 0x80e02112, 0x80e02142 and 0x80e02148 (`FUN_80e01fbe`), 0x80e01f14
+   and 0x80e01f1a (`FUN_80e01ee4`), 0x80e01ed8 and 0x80e01ede (`FUN_80e01e8a`).
+4. If the interrupt of step 2 comes between a load and its store, the task stores the old value: TIE on again, TCIE off.
+5. The UART asks for the interrupt as soon as its transmit register is empty. The handler turns TIE off only inside
+   `while (count != 0 && room != 0)`, so with a count of 0 it returns with TIE still on, and the interrupt is taken again at once.
+   No task runs again: no buttons, no power switch, no screen. The audio interrupt has a higher priority and goes on, which is why
+   the patch's watch could still draw its rows. The adapter is a separate module and still accepts a connection.
+
+The transmit register is not empty until the bytes already in the UART have gone (up to 4, about 87 µs each at 115,200 baud, and
+longer while the adapter holds CTS). So the Bluetooth task has left the driver by the time the interrupt starts, and the task that
+the interrupt stops is wherever the Bluetooth task is by then. The B308 rows show it in its read loop, which fits.
+
+For this to happen, a send's last interrupt has to come inside a few instructions of the Bluetooth task. A rough figure: with 200
+packets sent and 50 of those pairs run each second (a picture being read), and 20 ns for a pair, it happens about once in 1.4 hours.
+Both freezes (B306 and B308) came with the phone page in use. NXP's later versions of the driver turn interrupts off around these
+pairs. TASCAM's V2.01 has the same driver code (Step 76), and the reports of freezes with the adapter fitted fit this too.
+
+### The fix
+
+The handler's first instruction (`push.w {r4-r11, lr}` at 0x80e021cc) becomes a branch to a routine of 48 bytes at 0x8182fc80. The
+stock image ends with 898 bytes of 0xFF from 0x8182fc7a, and the bootloader copies them into SDRAM with the rest. The routine:
+
+- If TIE is on and the handle's count is 0, it turns TIE off. If the handle's send state (handle + 0x2c) says a send is still in
+  progress, it also turns TCIE on, so the handler reports the send as finished and task 1's send returns.
+- It adds 1 to the word at 0x818300cc (`uart_repairs` in the patch header, header version 31).
+- It runs the instruction it replaced and continues at 0x80e021d0.
+
+`tools/x8patch.py` holds the routine (`uart_fix_stub`) and checks the stock bytes at both places. The handler serves every LPUART
+that the driver has a handle for, and the routine reads only its two arguments, so it does the same for any of them. The handler is
+not in the start-up or update-mode ranges that `tools/x8fw.py` protects. If the routine were wrong, the UART's interrupt would fail
+in every mode, update mode included, and the first thing to try would be starting the unit without the adapter.
+
+**Checked in an emulator.** `tools/x8uartfix.py check <official file>` runs the stock handler and the fixed one in Unicorn:
+
+| State | Stock handler | Fixed handler |
+|---|---|---|
+| 3 or 9 bytes left to send, the last byte sent, a byte received, a byte received during a send, nothing to do | | The same registers, handle, bytes sent and events as stock; nothing counted |
+| The fault: the last byte goes out, then CTRL's old value is written back | Still taken after 1,000 interrupts, send never finished | 1 interrupt, send finished, 1 repair counted |
+| TIE on while no send is in progress | | TIE off, TCIE left off, no event |
+
+**How B310 can confirm the cause.** A phone that has given the Remote code can read the count with a memory read (0x424A) of 4
+bytes at 0x818300cc. It is 0 after power-on. Any other value means the fault happened and the fix caught it. If B310 freezes
+anyway, the B309 rows are still there: a UART interrupt without end shows as an `n` row whose first word is near 0x4000 and whose
+last two words are equal, bit 23 in the `a` row's first word, and bit 23 in the `b` row's last word.
+
+`work/patch85/#PortaX8_0310.203`, SHA-256 `977a5bf139cba076841fa28c070688306a456c0d5762320e0b555b65105c0c27`. All the checks in
+`tools/x8patch.py` pass, and `tools/x8emu_watch.py` gives the same counts as for B309.
+
+### The stock firmware with only this fix
+
+`tools/x8uartfix.py pack <official file> <out> --build 1217` writes V2.03 with the same routine, without the count (34 bytes), and
+nothing else: 37 bytes differ from the official file. `work/stock-uart-fix/#PortaX8_1217.203`, SHA-256
+`1830fe025763212c12a042e8b45af78de3e06f69c5742659da4a24c8b4cf0ac7`. The update screen shows build 1217. Not installed on any unit.
+
 ## Step 77 test file: a watch screen that shows what keeps the processor (not installed)
 
 `work/patch84/#PortaX8_0309.203` (B309, SHA-256 `b687802b…aad7df5976`). This file is B308 (Step 76) plus the change below. All the checks
@@ -2544,8 +2612,8 @@ Remote code on, the patch drops such a packet from a phone that has not given th
 
 **An interrupt that comes again and again would look the same.** The adapter has a status pin on GPIO1_IO24 with an interrupt
 (`FUN_80de074a`, interrupt 81), and the UART has its own (interrupt 23). If one of them came without end, no task would run, and
-the rows would show whichever task was running when it began. The stock UART handler (`FUN_80e021cc`) clears every flag it enables, so
-no fault was found there. B308's rows cannot tell this from a task that never sleeps. B309's rows can (Step 77).
+the rows would show whichever task was running when it began. B308's rows cannot tell this from a task that never sleeps. B309's
+rows can (Step 77). A way for the UART's interrupt to do this was found afterwards, and B310 has a fix for it (Step 78).
 
 Still to consider: give the Bluetooth task a priority below task 1's. A Bluetooth task that never sleeps would then stop Bluetooth and
 the bat screen, and the buttons and the take would go on. It would not help against an interrupt.

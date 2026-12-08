@@ -254,11 +254,13 @@ HEADER_FIELDS = ["magic", "version", "key_hook", "rec_key_hook", "touch_hook", "
                  "hold_hook", "stamp_hook", "new_entry_hook", "set_clock_hook", "bluetooth_hook",
                  "bluetooth_gate_hook", "bluetooth_connect_hook", "merge_gain_hook", "touch_poll_hook",
                  "logo_lower",
-                 "logo_upper_y", "logo_lower_y", "build"]
-HEADER_FORMAT = "<4s51I"
+                 "logo_upper_y", "logo_lower_y", "uart_repairs", "build"]
+HEADER_FORMAT = "<4s52I"
 # The packer writes the update file's build number here, for the CPU test to show.
 BUILD_OFFSET = struct.calcsize(HEADER_FORMAT) - 4
-HEADER_VERSION = 30
+HEADER_VERSION = 31
+# The word that the UART fix counts its repairs in (see uart_fix_stub).
+UART_REPAIRS = PATCH_BASE + struct.calcsize(HEADER_FORMAT) - 8
 
 B_W, BL = 0x9000, 0xD000   # bits 15, 14 and 12 of the second halfword
 
@@ -380,6 +382,71 @@ def apply(image, patch, fields, build):
 
 MOVS_R0 = 0x2000
 NOP = 0xBF00
+
+# The fix for the stock UART driver (docs/HOMEBREW.md, "The UART transmit interrupt that never
+# stops"). The driver is NXP's fsl_lpuart, and its interrupt handler FUN_80e021cc(base, handle)
+# serves the Bluetooth adapter's UART. A task can write an old value of the control register over
+# the handler's, which leaves the "transmit register empty" interrupt on with nothing to send. The
+# handler then returns without turning it off, the interrupt is taken again at once, and no task
+# runs again.
+#
+# The handler's first instruction becomes a branch to a routine in the 0xFF bytes that end the stock
+# image, which the bootloader copies into SDRAM with the rest. The routine turns that interrupt off
+# when there is nothing to send, turns the "transmit complete" interrupt on if a send was still
+# waiting for it, runs the instruction it replaced and continues in the handler.
+UART_HANDLER = {(203, 217): 0x80E021CC}
+UART_HANDLER_ENTRY = (0xE92D, 0x4FF0)      # push.w {r4-r11, lr}
+UART_FIX_AT = 0x8182FC80
+UART_FIX_ROOM = 0x8182FFFC - UART_FIX_AT   # the image's last 4 bytes are its sum
+
+
+def uart_fix_stub(handler, counter=None):
+    """The routine's bytes for UART_FIX_AT. `counter` is the address of a word that it adds 1 to at
+    each repair, or None."""
+    count = [0x4B00,            # ldr r3, [pc, #...]   the literal after the branch, set below
+             0x681A,            # ldr r2, [r3]
+             0x3201,            # adds r2, #1
+             0x601A] if counter is not None else []   # str r2, [r3]
+    body = [0x6982,             # ldr r2, [r0, #0x18]      CTRL
+            0x0213,             # lsls r3, r2, #8          TIE (bit 23) into the sign
+            0xD500,             # bpl done
+            0x684B,             # ldr r3, [r1, #4]         bytes left to send
+            0xB903,             # cbnz r3, done
+            0xF422, 0x0200,     # bic r2, r2, #0x800000    TIE off
+            0xF891, 0x302C,     # ldrb.w r3, [r1, #0x2c]   the send's state, 0 when none is in progress
+            0xB10B,             # cbz r3, store
+            0xF442, 0x0280,     # orr r2, r2, #0x400000    TCIE on
+            0x6182,             # store: str r2, [r0, #0x18]
+            *count]
+    done = len(body)
+    body[2] |= (done - 2 - 2) & 0xFF            # bpl: target = its address + 4 + 2 * imm8
+    body[4] |= (done - 4 - 2) << 3              # cbnz: target = its address + 4 + 2 * imm5
+    assert done - 4 - 2 < 32
+    body += UART_HANDLER_ENTRY
+    body += encode_bw(UART_FIX_AT + 2 * len(body), handler + 4)
+    if counter is not None:
+        if len(body) % 2:
+            body.append(NOP)
+        ldr = done - 4
+        body[ldr] |= (len(body) - (ldr + 2 & ~1)) // 2     # literal = (its address + 4 & ~3) + 4 * imm8
+        body += [counter & 0xFFFF, counter >> 16]
+    return struct.pack(f"<{len(body)}H", *body)
+
+
+def apply_uart_fix(image, key, counter=None):
+    """Put the UART fix into a flash image of the build `key`; returns an error message or None."""
+    handler = UART_HANDLER[key]
+    stub = uart_fix_stub(handler, counter)
+    at, entry = flash(UART_FIX_AT), flash(handler)
+    if struct.unpack_from("<2H", image, entry) != UART_HANDLER_ENTRY:
+        return f"UART handler: 0x{handler:08x} does not start with push.w {{r4-r11, lr}}"
+    if len(stub) > UART_FIX_ROOM or image[at:at + len(stub)] != b"\xff" * len(stub):
+        return f"UART fix: the {len(stub)} bytes at 0x{UART_FIX_AT:08x} are not free"
+    image[at:at + len(stub)] = stub
+    struct.pack_into("<2H", image, entry, *encode_bw(handler, UART_FIX_AT))
+    print(f"UART fix: {len(stub)} bytes at 0x{UART_FIX_AT:08x}, entry 0x{handler:08x} -> b.w 0x{UART_FIX_AT:08x}"
+          + (f", repairs counted at 0x{counter:08x}" if counter is not None else ""))
+    return None
 ALPHA8_LAYOUT = 0x1E498
 LOGO_COLOUR = 0xFF3E3E3E
 # The stock screens draw tiles of up to 5,145 pixels (245 x 21) through the PXP blend's scratch
@@ -588,7 +655,7 @@ def main(argv):
 
     image = bytearray(image)
     try:
-        error = apply(image, patch, fields, build)
+        error = apply(image, patch, fields, build) or apply_uart_fix(image, (info["version"], info["build"]), UART_REPAIRS)
     except ValueError as e:
         error = str(e)
     if error:

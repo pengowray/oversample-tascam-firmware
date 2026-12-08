@@ -166,8 +166,8 @@ The memory ranges and their sizes are in [HARDWARE.md](HARDWARE.md#memory-free-f
 ### The patch header
 
 The patch starts with a header, `X8_PATCH_HEADER` in `crates/x8-patch/src/patch.rs`: the magic
-`BATX`, a header version (29 at B299), the addresses of 45 entry points, the address of the logo screen's lower image
-handle and the y positions of that screen's two images, and a build number.
+`BATX`, a header version (31 at B310), the addresses of 45 entry points, the address of the logo screen's lower image
+handle and the y positions of that screen's two images, the word the UART fix counts its repairs in (Step 78 of docs/HOMEBREW.md), and a build number.
 `tools/x8patch.py` reads the entry points from the header, so the stock firmware's hook sites
 always point at the right functions after a rebuild. The build field is 0 in the ELF file;
 `x8patch.py` writes the update file's build number into it, and the CPU test shows it.
@@ -436,6 +436,7 @@ browser:
 | `tools/ghidra/` | `x8_setup.py` builds a headless Ghidra 10.4 project of V2.03 (auto-analysis takes about 20 minutes); `q.sh` and `x8_query.py` decompile functions and list references from the command line. |
 | `tools/fwdis.py` | Quick capstone helpers: disassemble, find callers, find what loads a string. Needs capstone and numpy. |
 | `tools/x8emu_watch.py` | Runs the patch's watch screen (`patch/crash.rs`) in Unicorn from a packed image with a made-up state, checks its counts and saves the display as a PNG file. Needs unicorn. |
+| `tools/x8uartfix.py` | The fix for the stock UART driver (docs/HOMEBREW.md, Step 78): `check` runs the stock and the fixed interrupt handler in Unicorn, and `pack` writes the official firmware with only the fix. Needs unicorn and capstone for `check`. |
 
 Notes from the reverse engineering that are too long for HOMEBREW.md are in the author's local
 `work/notes/` folder (audio, input, launcher, phantom, recording), which git ignores.

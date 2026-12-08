@@ -175,6 +175,10 @@ pub struct Header {
     logo_lower: &'static &'static qt::QtImage,
     logo_upper_y: u32,
     logo_lower_y: u32,
+    /// How many times the UART fix has turned off a transmit interrupt that had nothing to send,
+    /// since power-on. The fix is a routine that `tools/x8patch.py` puts in the stock image; it adds
+    /// 1 here each time, and a phone reads the word over Bluetooth. No code in the patch reads it.
+    uart_repairs: u32,
     /// The build number on the update screen. 0 here: `tools/x8patch.py` writes it into the
     /// update file, so read it with [`patch_build`].
     build: u32,
@@ -184,7 +188,7 @@ pub struct Header {
 #[unsafe(link_section = ".header")]
 pub static X8_PATCH_HEADER: Header = Header {
     magic: *b"BATX",
-    version: 30,
+    version: 31,
     key_hook,
     rec_key_hook,
     touch_hook,
@@ -224,6 +228,7 @@ pub static X8_PATCH_HEADER: Header = Header {
     logo_lower: &logo::LOWER_HANDLE,
     logo_upper_y: logo_pixels::UPPER_Y,
     logo_lower_y: logo_pixels::LOWER_Y,
+    uart_repairs: 0,
     build: 0,
 };
 
