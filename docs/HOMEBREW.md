@@ -6636,6 +6636,30 @@ mature enough to depend on here. The firmware already has an FPGA update path (s
 [Start-up and update mode](#start-up-and-update-mode-v203)), which would avoid
 needing a JTAG cable to load a new FPGA design.
 
+## Requests from use in the field (2026-12-09, none started)
+
+From the owner after an evening with B308 and the phone page. First notes from the code are added where there are any.
+
+| Request | Notes |
+|---|---|
+| Connecting from the phone does not work while HOLD is on, and it should | Not looked at. B287 to B297 made the phone's commands work with HOLD on, so check whether the stock connection report or the adapter's pairing is what HOLD stops. |
+| Turn the X8's screen off and on from the phone | The patch has a backlight switch for the dimmed screen (B288). |
+| A mono listening option in the bat app, for one earbud | The X8's own mix could do it, but this is wanted for listening only. |
+| Record from 8 s ago, as an option with Record | The stock firmware has PRE REC. Not yet worked out how it applies to takes started from the bat screen or the phone. |
+| The bat screen's record button: three plain choices, Stop, Standby (live listening) and Record | Now one button pressed once for standby and again to record. |
+| The phone page's Listening mode has no button for pitch shift | It has HET, COMB, FD, TE and 1:1. |
+| A status bar that stays in view while the phone page scrolls: recording or not, levels | |
+| Give the phone the Remote code from the X8 with a "pair" confirmation on its screen, in place of typing 6 digits | Keep the code step apart from Bluetooth pairing, as it is now. See the note on the code's strength below. |
+| Headphone volume from the phone | The dial would stay high and the software would turn the level down, in the bat app and in MANUAL at least, so that changing between them is not a jump in level. |
+| Chrome drops the connection whenever the phone changes to another app | Chrome ends a page's Bluetooth connection when the page is hidden. The page could connect again by itself when it is shown. |
+| Another Bluetooth device showed in the chooser once | The chooser's filter is the names "Portacapture X8" and "Portacapture X6", or any device that advertises the adapter's serial service (for an adapter with another name). Another product with the same u-blox module passes that last one. Dropping it would hide such devices. |
+
+**How strong the Remote code is.** More digits would not help much. An unlock packet carries a 16-bit check made from the code
+and the time (`link_lock.rs`), so a guess is right 1 time in 65,536 whatever the code's length, and nothing limits the number of
+guesses: at 10 packets a second that is about an hour on average. A wait after each wrong unlock (1 s, say) would raise that
+to about 9 hours for 2 lines of code. Someone who records two unlocks over the air can also work the code out, since 6 digits
+are 1,000,000 codes; 8 digits would not change that. The link's real limit is Bluetooth range.
+
 ## Tools needed
 
 - Ghidra
