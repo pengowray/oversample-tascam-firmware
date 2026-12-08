@@ -2465,11 +2465,13 @@ The first soak differed in one way: `Record` pressed in the silent 4 minutes rep
 later showed a stopped take of 4 min 9 s, which fits a take that started at that press and ended when the page was reloaded.
 So that time the page's writes reached the X8, and only the replies were lost.
 
-An idea for the page, not written and not tested: `stopNotifications` on both characteristics before a Disconnect, and when
-no packet arrives in the first 3 s of a connection, stop and start them and send the opening packets again (first credit
-grant, status request, unlock). The cycles meant to try the first half did not run, because the second connect from one page
-load kept ending in "X8 not found" (2 of 3 tries, with the scan running). A reload connected both times. Not tried on a
-phone.
+The page's fix (batchi-chime, `connect` and `attach` in `x8_bt.js`, written 2026-12-09, not pushed): a new connection
+waits 2.5 s for its first notification. Without one, the page turns the notifications off, disconnects, waits 1 s and connects
+once more. A pressed Disconnect also turns the notifications off first. Stop and start alone would not be enough, because the
+credits that Chrome dropped stay lost. Tried only with the fake X8 (`FakeX8.silentConnections = 1`: connected in 4.3 s).
+Not tried on an X8, so two things are open: whether turning the notifications off before a disconnect prevents the fault,
+and whether the second connect is found. On 2026-12-09 the second connect from one page load ended in "X8 not found" in 2 of
+3 tries with the scan running, and a reload connected both times. Not tried on a phone.
 
 **The phantom prompt.** After that, the X8 was in MANUAL showing the stock "PHANTOM: ON, Are you sure?" prompt, and `Record`
 and `BAT DETECTOR` from the page did nothing until it was answered (NO, from the page's picture). What raised the prompt was
