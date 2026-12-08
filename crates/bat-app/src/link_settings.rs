@@ -8,7 +8,7 @@ use crate::level::AutoVolume;
 use crate::{BatApp, CallKind, FD_DIVISIONS, Feed, MIN_BAT_KHZ, MonitorSource, Setting, TE_FACTORS};
 
 /// The switches, by number: each is a bit of the replies' first 3 bytes. `None` for the two that
-/// are not in [`Setting`].
+/// are not in [`Setting`], and for number 8, which is reserved: it was the Older COMB switch.
 const SWITCHES: [Option<Setting>; 19] = [
     Some(Setting::MixFile),
     None, // GUANO
@@ -18,7 +18,7 @@ const SWITCHES: [Option<Setting>; 19] = [
     Some(Setting::CellsOnWeakUsb),
     Some(Setting::ClockFromRemote),
     None, // PHONE_REMOTE
-    Some(Setting::TunedComb),
+    None, // Reserved
     Some(Setting::FasterReturn),
     Some(Setting::LaterLowGain),
     Some(Setting::BacklightOff),
@@ -40,7 +40,7 @@ const LOWEST_BAT_CALL: usize = 32;
 const AUTO_VOLUME: usize = 33;
 const LISTEN_TO: usize = 34;
 const HET_TUNING: usize = 35;
-const COMB_TUNING: usize = 36;
+// 36 is reserved: it was the Older COMB's tuning.
 const FD_DIVISION: usize = 37;
 const TE_FACTOR: usize = 38;
 
@@ -69,7 +69,9 @@ impl BatApp<'_> {
             let (state, shown) = match *switch {
                 Some(setting) => (self.switch_state(setting) == Some(true), self.shows(setting)),
                 None if number == GUANO => (self.guano, self.guano_available),
-                None => (self.remote.on, self.remote.available),
+                None if number == PHONE_REMOTE => (self.remote.on, self.remote.available),
+                // Reserved: off, and not offered.
+                None => (false, false),
             };
             on |= (state as u32) << number;
             offered |= (shown as u32) << number;
@@ -79,8 +81,8 @@ impl BatApp<'_> {
             | (self.level.volume() as u8) << 3
             | listen_number((self.feed(), self.source())) << 5;
         let [h, l] = ((self.het_lo_hz() / 100.0) as u16).to_be_bytes();
-        let comb = (self.comb_first_hz / 1000.0) as u8;
-        let values = [a, b, c, steps, h, l, comb, self.fd_index as u8 | (self.te_index as u8) << 4];
+        // Byte 6 is reserved: it was the Older COMB's tuning.
+        let values = [a, b, c, steps, h, l, 0, self.fd_index as u8 | (self.te_index as u8) << 4];
 
         let [_, a, b, c] = offered.to_be_bytes();
         let (choices, count) = self.listen_choices();
@@ -119,7 +121,6 @@ impl BatApp<'_> {
             }
             LISTEN_TO => self.listen_to(value),
             HET_TUNING => self.set_het_lo(value as f32 * 100.0),
-            COMB_TUNING => self.set_comb_first(value as f32 * 1000.0),
             FD_DIVISION => {
                 self.fd_index = (value as usize).min(FD_DIVISIONS.len() - 1);
                 self.apply_settings();

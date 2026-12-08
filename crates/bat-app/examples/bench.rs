@@ -27,7 +27,7 @@ use bat_app::{AutoVolume, BatApp, Buffers, FFT_HOP, HEIGHT, Mode, MonitorSource,
 use bat_dsp::classify::CallClassifier;
 use bat_dsp::detector::{CallDetector, DEFAULT_BAND_LO_HZ};
 use bat_dsp::freq_div::FrequencyDivider;
-use bat_dsp::heterodyne::{DEFAULT_COMB_SPACING_HZ, HetComb, Heterodyne};
+use bat_dsp::heterodyne::Heterodyne;
 use bat_dsp::pitch_shift::PitchShifter;
 use bat_dsp::sideband_comb::SidebandComb;
 use bat_dsp::spectrum::{Column, SpectrumAnalyzer, power_to_db};
@@ -278,9 +278,6 @@ fn main() {
     line("mode DSP: COMB", run(&mut |a, b| comb.process(a, b), &mut y));
     let mut y2 = vec![0.0f32; CHUNK];
     line("mode DSP: COMB, stereo", run(&mut |a, b| comb.process_stereo(a, a, b, &mut y2[..a.len()]), &mut y));
-    let mut comb: HetComb<3> = HetComb::new(FS, 25_000.0, DEFAULT_COMB_SPACING_HZ, 3);
-    line("mode DSP: tuned COMB", run(&mut |a, b| comb.process(a, b), &mut y));
-    line("mode DSP: tuned COMB, stereo", run(&mut |a, b| comb.process_stereo(a, a, b, &mut y2[..a.len()]), &mut y));
     let mut fd = FrequencyDivider::new(FS);
     line("mode DSP: FD", run(&mut |a, b| fd.process(a, b), &mut y));
     let mut storage = vec![0.0f32; 96_000];

@@ -29,7 +29,7 @@ fn switches(app: &BatApp) -> u32 {
 /// The numbers are part of the Bluetooth format, so this test lists them apart from the code.
 #[test]
 fn each_switch_has_its_own_number() {
-    let read: [(u8, fn(&BatApp) -> bool); 18] = [
+    let read: [(u8, fn(&BatApp) -> bool); 17] = [
         (0, |app| app.mix_file()),
         (1, |app| app.guano()),
         (2, |app| app.pause_with_rec()),
@@ -38,7 +38,6 @@ fn each_switch_has_its_own_number() {
         (5, |app| app.cells_on_weak_usb()),
         (6, |app| app.clock_from_remote()),
         (7, |app| app.remote_on()),
-        (8, |app| app.tuned_comb()),
         (9, |app| app.faster_return()),
         (10, |app| app.later_low_gain()),
         (11, |app| app.backlight_off()),
@@ -53,7 +52,8 @@ fn each_switch_has_its_own_number() {
     let mut app = BatApp::new(FS, &mut storage, buffers());
     offer_all(&mut app);
     let [_, offers] = app.link_settings();
-    assert_eq!(u32::from_be_bytes([0, offers[0], offers[1], offers[2]]), (1 << 19) - 1);
+    // Number 8 is reserved, so it is not offered.
+    assert_eq!(u32::from_be_bytes([0, offers[0], offers[1], offers[2]]), ((1 << 19) - 1) & !(1 << 8));
     for (number, state) in read {
         for on in [true, false, true] {
             let others = switches(&app) & !(1 << number);
@@ -72,7 +72,6 @@ fn the_other_settings_are_set_by_number_and_stay_in_range() {
     app.set_link_setting(32, 3);
     app.set_link_setting(33, 2);
     app.set_link_setting(35, 523);
-    app.set_link_setting(36, 31);
     app.set_link_setting(37, 4);
     app.set_link_setting(38, 5);
     assert_eq!(app.lowest_bat_call_hz(), 20_000.0);
@@ -80,9 +79,9 @@ fn the_other_settings_are_set_by_number_and_stay_in_range() {
     assert_eq!(app.het_lo_hz(), 52_500.0, "HET's tuning has steps of 0.5 kHz");
     let [values, _] = app.link_settings();
     assert_eq!(values[3] & 0x1f, 3 | 2 << 3);
-    assert_eq!(values[4..], [2, 13, 31, 4 | 5 << 4]);
+    assert_eq!(values[4..], [2, 13, 0, 4 | 5 << 4]);
     // Past the ends.
-    for number in [32, 33, 35, 36, 37, 38] {
+    for number in [32, 33, 35, 37, 38] {
         app.set_link_setting(number, u16::MAX);
     }
     assert_eq!(app.lowest_bat_call_hz(), 25_000.0);
@@ -90,10 +89,12 @@ fn the_other_settings_are_set_by_number_and_stay_in_range() {
     assert_eq!(values[7], 4 | 5 << 4);
     app.set_link_setting(35, 0);
     assert_eq!(app.het_lo_hz(), 25_000.0, "not below Lowest bat call");
-    // Numbers with no setting.
+    // Numbers with no setting. 8 and 36 are reserved: they were the Older COMB switch and its tuning.
     let before = app.link_settings();
-    for number in [19, 31, 39, 255] {
+    assert_eq!((before[0][1] & 1, before[1][1] & 1, before[0][6]), (0, 0, 0), "8 is off and not offered");
+    for number in [8, 19, 31, 36, 39, 255] {
         app.set_link_setting(number, 1);
+        app.set_link_setting(number, 31);
     }
     assert_eq!(app.link_settings(), before);
 }

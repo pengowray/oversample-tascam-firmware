@@ -1,6 +1,6 @@
 //! The settings a host keeps across power-off, packed into a few bytes.
 //!
-//! Saved: the listening mode with HET's and COMB's tuning, Lowest bat call, Auto volume, the
+//! Saved: the listening mode with HET's tuning, Lowest bat call, Auto volume, the
 //! sounds to mark, the switches of the Record and Phone pages with the remote code, and Backlight off
 //! when dimmed. Not saved: Listen to, which depends on the inputs turned on in the host, and the
 //! Tests page's other switches.
@@ -12,11 +12,12 @@ pub const SAVED_BYTES: usize = 16;
 /// Changes whenever the layout below does, so bytes from another build are ignored. Version 1 is
 /// version 2 without the two gain path switches (bits 6 and 7 of byte 14), so it still loads.
 ///
-/// Bits 2 and 3 of byte 14, the tuned COMB and Backlight off when dimmed, came later. They are 0 in
-/// the bytes of earlier builds, which is off, and those builds ignore them, so the version is
-/// still 2.
+/// Bit 3 of byte 14, Backlight off when dimmed, came later. It is 0 in the bytes of earlier
+/// builds, which is off, and those builds ignore it, so the version is still 2.
+///
+/// Reserved: bit 2 of byte 14 and byte 7, which held the Older COMB switch and its tuning in kHz.
+/// Both are written as 0 and ignored when read.
 const VERSION: u8 = 2;
-const TUNED_COMB: u8 = 0x04;
 const BACKLIGHT_OFF: u8 = 0x08;
 const FASTER_RETURN: u8 = 0x40;
 const LATER_LOW_GAIN: u8 = 0x80;
@@ -77,7 +78,6 @@ impl BatApp<'_> {
         }
         out[2] = self.marked & 0x3f;
         out[14] = self.level.volume() as u8
-            | if self.tuned_comb { TUNED_COMB } else { 0 }
             | if self.backlight_off { BACKLIGHT_OFF } else { 0 }
             | if self.faster_return { FASTER_RETURN } else { 0 }
             | if self.later_low_gain { LATER_LOW_GAIN } else { 0 };
@@ -93,7 +93,6 @@ impl BatApp<'_> {
         let het = (self.het_lo_hz() / 100.0) as u16;
         out[5] = het as u8;
         out[6] = (het >> 8) as u8;
-        out[7] = (self.comb_first_hz / 1000.0) as u8;
         out[SAVED_BYTES - 1] = check(&out);
         out
     }
@@ -117,7 +116,6 @@ impl BatApp<'_> {
         self.remote.on = on(7);
         self.marked = saved[2] & 0x3f;
         self.level.set_volume(AutoVolume::ALL[(saved[14] & 3).min(2) as usize]);
-        self.tuned_comb = saved[14] & TUNED_COMB != 0;
         self.backlight_off = saved[14] & BACKLIGHT_OFF != 0;
         self.faster_return = saved[14] & FASTER_RETURN != 0;
         self.later_low_gain = saved[14] & LATER_LOW_GAIN != 0;
@@ -130,7 +128,6 @@ impl BatApp<'_> {
         self.min_bat_index = 0;
         self.change_setting(Setting::LowestBatCall, saved[3] as i32);
         self.set_het_lo((saved[5] as u16 | (saved[6] as u16) << 8) as f32 * 100.0);
-        self.set_comb_first(saved[7] as f32 * 1000.0);
         if let Some(&mode) = Mode::ALL.get(saved[4] as usize) {
             if self.modes.contains(&mode) {
                 self.set_mode(mode);

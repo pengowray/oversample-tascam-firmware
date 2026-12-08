@@ -54,14 +54,12 @@ fn average(first: &[f32], second: &[f32]) -> Vec<f32> {
 fn a_tone_on_one_input_is_heard_in_that_ear_only() {
     let loud = tone(45_000.0, 0.1, FS as usize / 4);
     let silence = vec![0.0; loud.len()];
-    let combs = [(Mode::Comb, false, 6_500.0), (Mode::Comb, true, 10_000.0)];
-    for (mode, tuned, heard_hz) in [(Mode::Het, false, 5_000.0), combs[0], combs[1], (Mode::Thru, false, 45_000.0)] {
+    for (mode, heard_hz) in [(Mode::Het, 5_000.0), (Mode::Comb, 6_500.0), (Mode::Thru, 45_000.0)] {
         for volume in AutoVolume::ALL {
             for on_first in [true, false] {
                 let mut storage = vec![0.0f32; 1024];
                 let mut app = BatApp::new(FS, &mut storage, buffers());
                 app.set_mode(mode);
-                app.set_tuned_comb(tuned);
                 app.set_het_lo(40_000.0);
                 app.set_auto_volume(volume);
                 let (a, b) = if on_first { (&loud, &silence) } else { (&silence, &loud) };
@@ -105,13 +103,12 @@ fn identical_inputs_are_the_mono_chain_in_both_ears_bit_for_bit() {
 /// With one oscillator per voice, a sound equal on both inputs stays equal in both ears,
 /// however the app got there.
 #[test]
-fn the_oscillator_stays_locked_through_mono_retuning_and_moving_the_comb() {
+fn the_oscillator_stays_locked_through_mono_and_retuning() {
     let x = tone(47_000.0, 0.1, 40_000);
-    for (mode, tuned) in [(Mode::Het, false), (Mode::Comb, true), (Mode::Comb, false)] {
+    for mode in [Mode::Het, Mode::Comb] {
         let mut storage = vec![0.0f32; 1024];
         let mut app = BatApp::new(FS, &mut storage, buffers());
         app.set_mode(mode);
-        app.set_tuned_comb(tuned);
         // An odd number of samples on one chain moves the oscillators to an odd phase.
         app.set_source(MonitorSource::First);
         run_both(&mut app, &x[..1_023], &x[..1_023], 256);
@@ -120,7 +117,7 @@ fn the_oscillator_stays_locked_through_mono_retuning_and_moving_the_comb() {
         assert!(app.is_stereo());
         assert_eq!(bits(&left), bits(&right), "{mode:?} after mono");
         assert!(rms(&left[2_000..]) > 0.01, "{mode:?}");
-        // HET's frequency, or the comb's.
+        // HET's frequency. The wheel and a tap do nothing in COMB.
         app.wheel(3);
         let (left, right) = run_both(&mut app, &x[10_000..20_000], &x[10_000..20_000], 256);
         assert_eq!(bits(&left), bits(&right), "{mode:?} after retuning");

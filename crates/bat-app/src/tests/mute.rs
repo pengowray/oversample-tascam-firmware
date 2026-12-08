@@ -130,7 +130,7 @@ fn a_file_plays_in_one_to_one_on_a_speaker() {
 }
 
 #[test]
-fn het_and_the_tuned_comb_below_30_khz_are_silent_on_a_speaker() {
+fn het_below_30_khz_is_silent_on_a_speaker() {
     let mut storage = vec![0.0f32; 1024];
     let mut app = BatApp::new(FS, &mut storage, buffers());
     app.set_speaker(true);
@@ -142,11 +142,6 @@ fn het_and_the_tuned_comb_below_30_khz_are_silent_on_a_speaker() {
     // COMB keeps its own output out of its input, at any Lowest bat call.
     app.set_mode(Mode::Comb);
     app.change_setting(Setting::LowestBatCall, -10);
-    assert!(!app.speaker_muted());
-    app.set_tuned_comb(true);
-    app.set_comb_first(25_000.0);
-    assert!(app.speaker_muted());
-    app.set_comb_first(30_000.0);
     assert!(!app.speaker_muted());
     for mode in [Mode::Fd, Mode::Te, Mode::Pitch] {
         app.set_mode(mode);

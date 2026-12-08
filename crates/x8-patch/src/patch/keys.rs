@@ -124,7 +124,7 @@ fn pass_touch(x: usize, y: usize, pressed: usize, from_phone: bool) -> usize {
 }
 
 /// Apply the queued touches (the context running the app): a touch down is a
-/// tap; moves while down on the waterfall tune HET and the tuned COMB; a finger still down
+/// tap; moves while down on the waterfall tune HET; a finger still down
 /// after `bat_app::LONG_PRESS_MS` is a long press.
 pub(super) fn apply_touches(app: &mut BatApp<'static>) {
     let mut read = TOUCH_READ.load(Relaxed);

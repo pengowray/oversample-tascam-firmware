@@ -9,7 +9,6 @@ fn a_new_app_loads_what_another_saved() {
     app.set_remote_available(true);
     app.set_mode(Mode::Comb);
     app.set_het_lo(52_300.0);
-    app.set_comb_first(31_000.0);
     app.change_setting(Setting::LowestBatCall, 2);
     app.set_auto_volume(AutoVolume::BatsOnly);
     app.set_marked(CallKind::Tone, true);
@@ -108,23 +107,23 @@ fn the_gain_path_switches_are_kept_and_version_1_still_loads() {
     assert_eq!(new.auto_volume(), AutoVolume::BatsOnly);
 }
 
-/// The tuned COMB's switch is bit 2 of byte 14, which earlier builds always saved as 0 and ignore.
+/// Bit 2 of byte 14 and byte 7 held the Older COMB switch and its tuning. Bytes saved with them
+/// set still load, and they are saved again as 0.
 #[test]
-fn the_tuned_comb_switch_is_kept_and_bytes_from_before_it_load_with_it_off() {
+fn bytes_saved_with_older_comb_on_load_and_its_bit_and_byte_are_saved_as_0() {
     let mut storage = vec![0.0f32; 1024];
     let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_mode(Mode::Comb);
     app.set_auto_volume(AutoVolume::On);
-    let before = app.saved_settings();
-    app.change_setting(Setting::TunedComb, 1);
-    app.set_comb_first(31_000.0);
-    let saved = app.saved_settings();
-    assert_eq!(saved[14], before[14] | 4);
+    let now = app.saved_settings();
+    assert_eq!((now[7], now[14] & 4), (0, 0));
+    let mut old = now;
+    old[7] = 31;
+    old[14] |= 4;
+    old[SAVED_BYTES - 1] = old[SAVED_BYTES - 1].wrapping_sub(31 + 4);
     let mut storage = vec![0.0f32; 1024];
     let mut new = BatApp::new(FS, &mut storage, buffers());
-    assert!(!new.tuned_comb());
-    assert!(new.load_settings(&saved));
-    assert!(new.tuned_comb());
-    assert_eq!((new.auto_volume(), new.comb_first_hz), (AutoVolume::On, 31_000.0));
-    assert!(new.load_settings(&before));
-    assert!(!new.tuned_comb());
+    assert!(new.load_settings(&old));
+    assert_eq!((new.mode(), new.auto_volume()), (Mode::Comb, AutoVolume::On));
+    assert_eq!(new.saved_settings(), now);
 }

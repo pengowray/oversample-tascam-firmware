@@ -172,35 +172,6 @@ fn dragging_on_the_waterfall_tunes_het() {
     assert!(!app.is_draggable(x, top + 10));
 }
 
-#[test]
-fn dragging_the_tuned_comb_past_its_end_keeps_the_same_lo_under_the_finger() {
-    let mut storage = vec![0.0f32; 1024];
-    let mut app = BatApp::new(FS, &mut storage, buffers());
-    app.set_tuned_comb(true);
-    app.set_mode(Mode::Comb);
-    let wf = layout::waterfall();
-    let x = wf.center().x;
-    let y_at = |hz: f32| wf.top_left.y + ((VIEW_HI_HZ - hz) / (VIEW_HI_HZ - VIEW_LO_HZ) * wf.size.height as f32) as i32;
-    // Grab the middle LO (55 kHz with the first at 25 kHz) and drag it up past the top of its
-    // range, then down past the bottom. The comb stops at each end and never jumps back.
-    app.touch(x, y_at(55_000.0));
-    let mut last = app.comb_first_hz;
-    let mut hz = 55_000.0;
-    while hz < 95_000.0 {
-        hz += 500.0;
-        app.drag(x, y_at(hz));
-        assert!(app.comb_first_hz >= last, "comb moved down to {} at {hz} Hz", app.comb_first_hz);
-        last = app.comb_first_hz;
-    }
-    while hz > 1_000.0 {
-        hz -= 500.0;
-        app.drag(x, y_at(hz));
-        assert!(app.comb_first_hz <= last, "comb moved up to {} at {hz} Hz", app.comb_first_hz);
-        last = app.comb_first_hz;
-    }
-    assert_eq!(app.comb_first_hz, 16_000.0);
-}
-
 /// COMB hears everything from Lowest bat call up, so the wheel and the waterfall do nothing in it,
 /// as in 1:1.
 #[test]
@@ -219,35 +190,21 @@ fn comb_hears_from_the_lowest_bat_call_up_and_is_not_tuned() {
 
     app.change_setting(Setting::LowestBatCall, 10);
     assert_eq!((app.comb.lowest(), app.comb.highest()), (25_000.0, 89_000.0));
-
-    // The switch on the Sound page brings back the tuned COMB, and its tuning.
-    app.touch(layout::MENU.center().x, layout::MENU.center().y);
-    app.open_settings_page(SettingsPage::Sound);
-    let switch = layout::control_row(Setting::TunedComb).center();
-    app.touch(switch.x, switch.y);
-    assert!(app.tuned_comb());
-    app.touch(layout::DONE.center().x, layout::DONE.center().y);
-    assert!(app.is_draggable(x, y) && app.is_tappable(x, y));
-    app.wheel(5);
-    assert_eq!(app.comb_first_hz, 30_000.0);
 }
 
 #[test]
 fn the_lowest_bat_call_is_the_lowest_tuning() {
     let mut storage = vec![0.0f32; 1024];
     let mut app = BatApp::new(FS, &mut storage, buffers());
-    app.set_tuned_comb(true);
     app.change_setting(Setting::LowestBatCall, -1);
     app.set_mode(Mode::Het);
     app.wheel(-1000);
-    app.set_mode(Mode::Comb);
-    app.wheel(-1000);
-    assert_eq!((app.het_lo_hz(), app.comb_first_hz), (14_000.0, 14_000.0));
-    // Raising the limit to 25 kHz moves both tunings up to it, and lowering it leaves them.
+    assert_eq!(app.het_lo_hz(), 14_000.0);
+    // Raising the limit to 25 kHz moves the tuning up to it, and lowering it leaves it.
     app.change_setting(Setting::LowestBatCall, 10);
-    assert_eq!((app.het_lo_hz(), app.comb_first_hz), (25_000.0, 25_000.0));
+    assert_eq!(app.het_lo_hz(), 25_000.0);
     app.change_setting(Setting::LowestBatCall, -10);
-    assert_eq!((app.het_lo_hz(), app.comb_first_hz), (25_000.0, 25_000.0));
+    assert_eq!(app.het_lo_hz(), 25_000.0);
 }
 
 #[test]

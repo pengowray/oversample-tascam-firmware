@@ -16,7 +16,6 @@ use crate::{
     AutoVolume, BatApp, Battery, CallKind, DEFAULT_CUTOFF_HZ, Feed, InputKind, Meter, MixSilence, Mode, MonitorSource,
     Recorder, Screen, Setting, SettingsPage, TeStatus, VIEW_HI_HZ, VIEW_LO_HZ, WF_COLUMN_MS,
 };
-use bat_dsp::heterodyne::DEFAULT_COMB_SPACING_HZ;
 use bat_dsp::time_expansion::{DEFAULT_POST_MS, DEFAULT_PRE_MS};
 
 mod chime_screen;
@@ -609,7 +608,7 @@ fn waterfall(app: &BatApp, fb: Fb) {
     // and a line at each tuning.
     let edges = match app.mode {
         Mode::Het => [app.het.lo() - DEFAULT_CUTOFF_HZ, app.het.lo() + DEFAULT_CUTOFF_HZ],
-        Mode::Comb if !app.tuned_comb => [app.comb.lowest(), app.comb.highest()],
+        Mode::Comb => [app.comb.lowest(), app.comb.highest()],
         _ => [-1.0; 2],
     };
     for edge in edges {
@@ -619,14 +618,6 @@ fn waterfall(app: &BatApp, fb: Fb) {
     }
     match app.mode {
         Mode::Het => hline(fb, WF_X, right, y_of(app.het.lo()), ACCENT),
-        Mode::Comb if app.tuned_comb => {
-            for i in 0..app.het_comb.active() {
-                let lo = app.comb_first_hz + i as f32 * DEFAULT_COMB_SPACING_HZ;
-                if in_view(lo) {
-                    hline(fb, WF_X, right, y_of(lo), ACCENT);
-                }
-            }
-        }
         Mode::Te => {
             // The window the time expander captured or will play.
             if let Some(t) = app.te_trigger {
@@ -773,24 +764,10 @@ fn value_line(app: &BatApp, fb: Fb) {
             text(fb, &BODY, "Tuned to", label, y, LEFT, TEXT_MUTED);
             text(fb, &VALUE, format_args!("{} kHz", Fixed::new(app.het.lo() / 1000.0, 1)), x, y, LEFT, TEXT);
         }
-        Mode::Comb if !app.tuned_comb => {
+        Mode::Comb => {
             text(fb, &BODY, "Covers", label, y, LEFT, TEXT_MUTED);
             let (low, high) = (app.comb.lowest() / 1000.0, app.comb.highest() / 1000.0);
             text(fb, &VALUE, format_args!("{} to {} kHz", Fixed::new(low, 0), Fixed::new(high, 0)), x, y, LEFT, TEXT);
-        }
-        Mode::Comb => {
-            text(fb, &BODY, "Tuned to", label, y, LEFT, TEXT_MUTED);
-            let f = app.comb_first_hz / 1000.0;
-            let s = DEFAULT_COMB_SPACING_HZ / 1000.0;
-            text(
-                fb,
-                &VALUE,
-                format_args!("{}, {}, {} kHz", Fixed::new(f, 0), Fixed::new(f + s, 0), Fixed::new(f + 2.0 * s, 0)),
-                x,
-                y,
-                LEFT,
-                TEXT,
-            );
         }
         Mode::Fd => {
             text(fb, &BODY, "Divide by", label, y, LEFT, TEXT_MUTED);
