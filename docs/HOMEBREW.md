@@ -2385,9 +2385,12 @@ The Bluetooth adapter's UART (LPUART4) is driven by NXP's `fsl_lpuart` driver. T
    No task runs again: no buttons, no power switch, no screen. The audio interrupt has a higher priority and goes on, which is why
    the patch's watch could still draw its rows. The adapter is a separate module and still accepts a connection.
 
-The transmit register is not empty until the bytes already in the UART have gone (up to 4, about 87 µs each at 115,200 baud, and
-longer while the adapter holds CTS). So the Bluetooth task has left the driver by the time the interrupt starts, and the task that
-the interrupt stops is wherever the Bluetooth task is by then. The B308 rows show it in its read loop, which fits.
+The UART's init (`FUN_80e01978`) turns on its 4-byte transmit FIFO with a watermark of 0, so the transmit register counts as empty
+only when the FIFO is empty: up to 3 byte times after the handler's last write (about 87 µs each at 115,200 baud), and longer while
+the adapter holds CTS. The interrupt without end starts then, and the task it stops is whichever is running by then. The B308 rows
+show the Bluetooth task in its read loop, a loop that polls for 250 µs a byte without sleeping. That fits if the task went from
+the driver to that loop without sleeping in between, which has not been traced. A send whose last write found the UART idle would
+start the interrupt at once, with the task still in the driver.
 
 For this to happen, a send's last interrupt has to come inside a few instructions of the Bluetooth task. A rough figure: with 200
 packets sent and 50 of those pairs run each second (a picture being read), and 20 ns for a pair, it happens about once in 1.4 hours.
@@ -2405,9 +2408,16 @@ stock image ends with 898 bytes of 0xFF from 0x8182fc7a, and the bootloader copi
 - It runs the instruction it replaced and continues at 0x80e021d0.
 
 `tools/x8patch.py` holds the routine (`uart_fix_stub`) and checks the stock bytes at both places. The handler serves every LPUART
-that the driver has a handle for, and the routine reads only its two arguments, so it does the same for any of them. The handler is
-not in the start-up or update-mode ranges that `tools/x8fw.py` protects. If the routine were wrong, the UART's interrupt would fail
-in every mode, update mode included, and the first thing to try would be starting the unit without the adapter.
+that the driver has a handle for, and the routine reads only its two arguments, so it does the same for any of them.
+
+- **Memory protection.** MPU region 5 (table at 0x80e01408) is 0x80000000 to 0x83ffffff, read and write, executable and cached. The
+  regions above it start at 0x84000000. So the routine's address runs code as the rest of the stock image does, and the patch
+  header's word can be written.
+- **Update mode.** The handler is not in the start-up or update-mode ranges that `tools/x8fw.py` protects. The Bluetooth task sets
+  up the UART itself (`FUN_80e0153c`, called only from `FUN_80de07f8`), and nothing was found that keeps the task from starting in
+  update mode, so assume the routine runs there too when the adapter is fitted. Without the adapter the UART receives nothing, and
+  the stock sender sends nothing because it checks the adapter's pin first, so the handler should not run at all. That is the
+  first thing to try if a unit with the fix would not start. It has not been tested.
 
 **Checked in an emulator.** `tools/x8uartfix.py check <official file>` runs the stock handler and the fixed one in Unicorn:
 
