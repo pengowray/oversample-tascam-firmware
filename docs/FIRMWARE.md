@@ -435,6 +435,7 @@ browser:
 | `tools/x8ram.py` | Unpacks what IAR's start-up copies into SDRAM, ITCM and DTCM, so a disassembler can load each run at its address. |
 | `tools/ghidra/` | `x8_setup.py` builds a headless Ghidra 10.4 project of V2.03 (auto-analysis takes about 20 minutes); `q.sh` and `x8_query.py` decompile functions and list references from the command line. |
 | `tools/fwdis.py` | Quick capstone helpers: disassemble, find callers, find what loads a string. Needs capstone and numpy. |
+| `tools/x8emu_watch.py` | Runs the patch's watch screen (`patch/crash.rs`) in Unicorn from a packed image with a made-up state, checks its counts and saves the display as a PNG file. Needs unicorn. |
 
 Notes from the reverse engineering that are too long for HOMEBREW.md are in the author's local
 `work/notes/` folder (audio, input, launcher, phantom, recording), which git ignores.

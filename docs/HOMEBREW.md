@@ -2366,8 +2366,15 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 ## Step 77 test file: a watch screen that shows what keeps the processor (not installed)
 
 `work/patch84/#PortaX8_0309.203` (B309, SHA-256 `b687802b…aad7df5976`). This file is B308 (Step 76) plus the change below. All the checks
-in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder. **The new code has not run
-in an emulator or on the unit.** It is for finding the cause of B308's freeze (Step 76).
+in `tools/x8patch.py` pass, and two builds give the same file, the second one from an empty target folder. It is for finding the cause
+of B308's freeze (Step 76).
+
+**Checked in an emulator, not on the unit.** `tools/x8emu_watch.py` (Unicorn) runs `crash::watch` and `crash::sample` from the packed
+image with a made-up state: 12,000 audio interrupts that stop the Bluetooth task in its wait loop, 3,000 that stop the UART's handler,
+and 1,384 that stop another task. The counts come out right, and the rows it draws are below. The script does not run the audio hook
+that calls `sample`.
+
+![B309's watch rows in the emulator](screens/b309-watch-screen.png)
 
 When a bat screen is open and the DSP task has not run for 8 s, the audio interrupt looks at 16,384 of its own calls (0.34 s at
 192 kHz) and then, 10 s after the DSP task's last pass, draws the rows. The first row is now `Bat screen stuck. Photograph this.`
@@ -2386,7 +2393,8 @@ How to read them:
 
 - **A Bluetooth task that never sleeps:** the second word of n is near 0x4000, and the two addresses are both inside the task
   (0x80DE07F8 to 0x80DE1608) or in what it calls. The first word of n is low.
-- **An interrupt that comes without end:** the first word of n is near 0x4000, and the a row has that interrupt's bit: bit 23 of
+- **An interrupt that comes without end:** the first word of n is near 0x4000 (the second word may be high too, because the Bluetooth
+  task can be the task underneath the handler), and the a row has that interrupt's bit: bit 23 of
   IABR0 for the Bluetooth UART (interrupt 23), bit 17 of IABR2 for GPIO1 pins 16 to 31 (interrupt 81). The audio interrupt's own bit
   is always there. SysTick, PendSV and SVC have no bit, so a high first word with no other bit means one of those.
 - **Another task keeps the processor:** both words of n are low. The p row and the s rows then show which task.
