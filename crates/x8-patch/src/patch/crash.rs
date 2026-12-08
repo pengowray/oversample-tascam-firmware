@@ -35,6 +35,11 @@ const ACTIVE: *const [u32; 5] = 0xe000_e300 as *const [u32; 5];
 /// its first word once it has set the UART up.
 const BLUETOOTH_DRIVER: usize = 0x8191_7c34;
 const BLUETOOTH_UART: usize = 0x4019_0000;
+/// The clock gates that include LPUART4's (CCM CCGR1).
+const CLOCK_GATES_1: *const u32 = 0x400f_c06c as *const u32;
+/// The stock Bluetooth task's stack, 3 KB from here (the RTOS task table at 0x8131DBCC).
+const BLUETOOTH_STACK: usize = 0x81d7_76f4;
+const BLUETOOTH_STACK_BYTES: usize = 0xc00;
 
 /// Takes the place of the stock fault handlers: each is `b .`. Passes on the stack that was in use.
 #[unsafe(naked)]
@@ -101,6 +106,7 @@ pub(super) fn watch() {
     SECONDS.store(seconds, Relaxed);
     if seconds == STUCK_S {
         NESTED.store(0, Relaxed);
+        BLUETOOTH_RUNNING.store(0, Relaxed);
         PC_LOW.store(u32::MAX, Relaxed);
         PC_HIGH.store(0, Relaxed);
         for seen in &ACTIVE_SEEN {
@@ -117,8 +123,9 @@ pub(super) fn watch() {
 }
 
 // What `sample` saw (the audio interrupt only): how many interrupts are still to look at, how many
-// had interrupted another handler, every interrupt that was being handled in any of them, and the
-// lowest and highest address at which the task underneath had stopped.
+// had interrupted another handler, every interrupt that was being handled in any of them, in how
+// many the task underneath was the stock Bluetooth task, and the lowest and highest address at
+// which that task had stopped.
 static SAMPLES_LEFT: AtomicU32 = AtomicU32::new(0);
 // The rest are in DTCM, which has more room than the patch region; `watch` sets them before
 // `sample` first runs.
@@ -126,6 +133,8 @@ static SAMPLES_LEFT: AtomicU32 = AtomicU32::new(0);
 static NESTED: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".dtcm")]
 static ACTIVE_SEEN: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
+#[unsafe(link_section = ".dtcm")]
+static BLUETOOTH_RUNNING: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".dtcm")]
 static PC_LOW: AtomicU32 = AtomicU32::new(0);
 #[unsafe(link_section = ".dtcm")]
@@ -137,9 +146,10 @@ pub(super) fn sampling() -> bool {
     SAMPLES_LEFT.load(Relaxed) != 0
 }
 
-/// Note what this audio interrupt stopped: a task or another handler, and where the task was. With
-/// `SAMPLES` of these, a task that never sleeps shows as a narrow range of addresses, and an
-/// interrupt that comes without end shows as a high count of handlers and its bit in `ACTIVE_SEEN`.
+/// Note what this audio interrupt stopped: a task or another handler, and whether the task
+/// underneath was the stock Bluetooth task. With `SAMPLES` of these, a Bluetooth task that never
+/// sleeps shows as a count near `SAMPLES` and the addresses of its loop, and an interrupt that comes
+/// without end shows as a high count of handlers and its bit in `ACTIVE_SEEN`.
 #[cold]
 #[inline(never)]
 pub(super) fn sample() {
@@ -155,9 +165,12 @@ pub(super) fn sample() {
     let frame: usize;
     // SAFETY: reads the stack pointer of the task underneath.
     unsafe { core::arch::asm!("mrs {}, psp", out(reg) frame, options(nomem, nostack, preserves_flags)) };
-    let pc = word(frame + 24);
-    PC_LOW.store(PC_LOW.load(Relaxed).min(pc), Relaxed);
-    PC_HIGH.store(PC_HIGH.load(Relaxed).max(pc), Relaxed);
+    if frame.wrapping_sub(BLUETOOTH_STACK) < BLUETOOTH_STACK_BYTES {
+        BLUETOOTH_RUNNING.store(BLUETOOTH_RUNNING.load(Relaxed) + 1, Relaxed);
+        let pc = word(frame + 24);
+        PC_LOW.store(PC_LOW.load(Relaxed).min(pc), Relaxed);
+        PC_HIGH.store(PC_HIGH.load(Relaxed).max(pc), Relaxed);
+    }
 }
 
 /// A word of memory, or 0 where there is none.
@@ -211,9 +224,11 @@ impl Rows {
 /// From `watch` the first row says that the bat screen is stuck, p and r are of the task that the
 /// audio interrupt stopped (not always the DSP task), and in place of f and b there are:
 ///
-/// - n: of `SAMPLES` audio interrupts, how many had interrupted another handler; `SAMPLES`; the
-///   lowest and the highest address at which the task underneath had stopped.
-/// - a: the interrupts that were being handled in any of them, IABR0 to IABR3.
+/// - n: of `SAMPLES` (0x4000) audio interrupts, how many had interrupted another handler; in how
+///   many the task underneath was the stock Bluetooth task; the lowest and the highest address at
+///   which that task had stopped (ffffffff and 0 when it was never underneath).
+/// - a: the interrupts that were being handled in any of them, IABR0 to IABR3. The audio
+///   interrupt's own bit is always there. SysTick, PendSV and SVC have no bit.
 /// - b: the build number, with 1 in the low half, or 3 when the ITCM check has failed; IABR4; the
 ///   Bluetooth UART's STAT and CTRL.
 /// - u: the word at `driver + 0x63C` of the Bluetooth driver (its state is the high half);
@@ -241,15 +256,21 @@ fn show(frame: usize, stuck: bool) {
     if stuck {
         let seen = |i: usize| ACTIVE_SEEN[i].load(Relaxed);
         let driver = |offset: usize| word(BLUETOOTH_DRIVER + offset);
-        // The UART's registers only once the driver has set it up: before that its clock may be off.
-        let uart_on = driver(0) as usize == BLUETOOTH_UART;
+        // The UART's registers only once the driver has set it up and while its clock is on (CCGR1
+        // bits 24 and 25): a read without the clock would be a fault.
+        // SAFETY: a register of the clock controller, which runs whenever the X8 is on.
+        let clock_on = unsafe { CLOCK_GATES_1.read_volatile() } >> 24 & 3 != 0;
+        let uart_on = clock_on && driver(0) as usize == BLUETOOTH_UART;
         // SAFETY: a register of LPUART4, which the driver has set up.
         let uart = |offset: usize| {
             if uart_on { unsafe { ((BLUETOOTH_UART + offset) as *const u32).read_volatile() } } else { 0 }
         };
         let handle = driver(0x24) as usize;
         let flags = 1 | (!ITCM_OK.load(Relaxed) as u32) << 1;
-        rows.hex(b'n', &[NESTED.load(Relaxed), SAMPLES, PC_LOW.load(Relaxed), PC_HIGH.load(Relaxed)]);
+        rows.hex(
+            b'n',
+            &[NESTED.load(Relaxed), BLUETOOTH_RUNNING.load(Relaxed), PC_LOW.load(Relaxed), PC_HIGH.load(Relaxed)],
+        );
         rows.hex(b'a', &[seen(0), seen(1), seen(2), seen(3)]);
         rows.hex(b'b', &[patch_build() << 16 | flags, seen(4), uart(0x14), uart(0x18)]);
         rows.hex(b'u', &[driver(0x63c), driver(0x648), word(handle + 0x20), word(handle + 0x2c)]);
