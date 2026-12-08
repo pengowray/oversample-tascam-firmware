@@ -2410,22 +2410,56 @@ off-screen frame (`FRAME`) is the largest thing that could move out of the regio
 ## Step 78 test file: a fix for a UART interrupt that never stops (installed 2026-12-09)
 
 B310 is B309 plus a fix in the stock UART driver. The fault is the likely cause of the B308 freeze (Step 76), and it is in TASCAM's
-firmware, not in the patch. The fault itself has not been seen on the unit: it was found by reading the code, and the B308 rows
-fit it.
+firmware, not in the patch. It was found by reading the code, and the B308 rows fit it. On the unit the repair has since run 4
+times in a 4 hour take, with no freeze (below).
 
-**On the unit, 2026-12-09.** Installed by the owner; the phone page shows B310 and the repair count reads 0. A soak from a PC
-(Chrome on Linux, the live phone page) was still running when this was written: a 192 kHz take from BAT DETECTOR, a screen
-picture read every 20 s, the count and `BLOCKS` read each round, and 200-byte memory reads up to 4 times a second. After 18
-minutes of the take: 54 pictures and 2,034 memory reads, none failed, count 0, `BLOCKS` advancing 48,000 a second. A count of
-0 means the race was not seen. It does not confirm the fix: B307 and B308 also ran 20 minutes without a freeze.
+**On the unit, 2026-12-09.** Installed by the owner; the phone page shows B310 and the repair count read 0 at first. A soak from
+a PC (Chrome on Linux, the live phone page): a 192 kHz take from BAT DETECTOR, a screen picture read every 20 s, the count and
+`BLOCKS` read each round, and 200-byte memory reads about 8 times a second.
 
-**Open from the first try at that soak.** The script dropped the link and connected again after a minute, and from then the
-page got no answers for about 4 minutes while its button still showed a connection. `Record` pressed in that time reported
-"no answer from the X8", but the X8 later showed a stopped take of 4 min 9 s, which fits a take that started at that press
-and ended when the page was reloaded. So the X8 seems to have carried out commands while its replies did not reach the page.
-Whether the replies were lost in the X8, the adapter or Chrome is not known. `BLOCKS` showed no restart. To repeat: drop the
-link, connect again with the page's own button, and see whether replies come back. Chrome on Linux connects to a remembered
-X8 only while BlueZ lists it, so `bluetoothctl --timeout 170 scan on` has to be running.
+| | |
+|---|---|
+| Take | 3:34:50 AM to 7:34:38 AM, 3 h 59 min 48 s, stopped by the script |
+| Freeze | none |
+| Repair count (0x818300CC) | 0 at 34 min into the take, 4 at the end |
+| Screen pictures | 682 read, 0 failed |
+| Count and `BLOCKS` reads | 682 rounds, 0 failed |
+| 200-byte memory reads | 103,513 read, 1 failed (its time was not logged) |
+| `BLOCKS` | 47,999.6 a second over 14,387 s, so the audio did not stall |
+| Time since power-on at 7:41 AM | 4.42 h (from `BLOCKS`) |
+
+The count goes up only on the routine's repair path: the interrupt taken with TIE on and no bytes left to send
+(`uart_fix_stub` in `tools/x8patch.py`). So the state that the stock handler cannot leave did occur 4 times in about 4 hours
+under this load, and each time the X8 went on. The rough figure below, once in 1.4 hours, is close to that. This is strong
+support for the cause, short of proof: no run without the fix was made under the same load, and when each repair happened was
+not logged. The next round samples the count every 1.5 s and logs the time, `BLOCKS` and the take's counter at each change.
+
+The take's counter read 0:06:55 at the end, so the take was split into files: at 192 kHz float stereo a 4 GB file lasts about
+46.6 min, which gives 5 splits and 6 files. BROWSE lists `261209_0204` to `261209_0210` and the next name is `261209_0211`. The
+page does not show lengths, so the files were not checked. After the script's Stop the page showed `Standby`, and BROWSE was
+refused ("not allowed now") until Stop was pressed once more.
+
+**The link that connects and gets no replies: Chrome, not the X8.** In the first try at that soak the script dropped the link
+and connected again, and the page then got no answers for about 4 minutes while its button showed a connection. Repeated on
+2026-12-09 with the page's own button, 10 s after a Disconnect, with `bluetoothctl scan on` running:
+
+| Try | Result |
+|---|---|
+| 7:43 AM | "X8 not found" after about 30 s |
+| 7:44 AM, after a page reload | connected in about 16 s, replies |
+| 7:44 AM | connected after 26.5 s, **no replies** |
+| 7:48 AM | "X8 not found" after 25 s |
+| 7:49 AM, after a page reload | connected in 10 s, replies |
+
+In the no-replies state the X8 was sending its status packets twice a second and BlueZ received them (the characteristic's
+`Value` over D-Bus changed, `Notifying` true), but Chrome gave the page no `characteristicvaluechanged` event on either
+characteristic. `readValue` worked. `startNotifications` again changed nothing. `stopNotifications` and then
+`startNotifications` brought the events back. So Chrome on Linux keeps a notify session from the earlier connection that no
+longer delivers, and the page's sends then wait for credits that never arrive. The X8 and its adapter were working. The note
+in `x8_bt_tab.js` that blames the adapter for giving no credits after a drop (2026-12-08) describes this. A fix for the page,
+not yet written: `stopNotifications` on both characteristics before a Disconnect, and when no packet arrives in the first 3 s
+of a connection, stop and start them once. Not tried on a phone. Chrome on Linux also often fails to find the X8 on the second
+connect from the same page load, scan or no scan; a reload has connected both times.
 
 **The phantom prompt.** After that, the X8 was in MANUAL showing the stock "PHANTOM: ON, Are you sure?" prompt, and `Record`
 and `BAT DETECTOR` from the page did nothing until it was answered (NO, from the page's picture). What raised the prompt was
