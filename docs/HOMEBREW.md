@@ -2363,7 +2363,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 80 test file: Older COMB removed (not installed)
+## Step 80 test file: Older COMB removed (installed 2026-12-09)
 
 B312 is B311 without `Older COMB (3 frequencies)`, which the owner asked to drop (2026-12-09). `work/patch87/#PortaX8_0312.203`,
 SHA-256 `af79b097e1ce83345f2a10adc0b3f1631fe8e4c0c2e1759d1fa6dc16cd9e729b`. All the checks in `tools/x8patch.py` pass,
@@ -2484,9 +2484,19 @@ The page's fix (batchi-chime, `connect` and `attach` in `x8_bt.js`, written 2026
 waits 2.5 s for its first notification. Without one, the page turns the notifications off, disconnects, waits 1 s and connects
 once more. A pressed Disconnect also turns the notifications off first. Stop and start alone would not be enough, because the
 credits that Chrome dropped stay lost. Tried only with the fake X8 (`FakeX8.silentConnections = 1`: connected in 4.3 s).
-Not tried on an X8, so two things are open: whether turning the notifications off before a disconnect prevents the fault,
-and whether the second connect is found. On 2026-12-09 the second connect from one page load ended in "X8 not found" in 2 of
-3 tries with the scan running, and a reload connected both times. Not tried on a phone.
+Pushed 2026-12-09 (batchi-chime 21dfec6) and tried on the X8 with B312, from Chrome on Linux with the scan running, each
+connect 10 s after a Disconnect on the same page load:
+
+| Try | Result |
+|---|---|
+| 10:28:22 AM, first connect | connected in 1 s, replies |
+| 10:28:30 AM | connected in 22 s on the second `gatt.connect`, replies |
+| 10:29:08 AM | "X8 not found" after 14.5 s: Chrome refused two `gatt.connect` calls in a row |
+
+No connection was silent in these, so the replacement of a silent connection has still only run against the fake X8, and
+3 tries do not show whether turning the notifications off before a disconnect prevents the fault. For the third try's
+failure the page now tries a remembered X8 up to 4 times in 40 s, up from 2 in 25 s (batchi-chime 453505a, not pushed,
+not tried on an X8). Not tried on a phone.
 
 **The phantom prompt.** After that, the X8 was in MANUAL showing the stock "PHANTOM: ON, Are you sure?" prompt, and `Record`
 and `BAT DETECTOR` from the page did nothing until it was answered (NO, from the page's picture). What raised the prompt was
