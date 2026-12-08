@@ -2454,12 +2454,22 @@ and connected again, and the page then got no answers for about 4 minutes while 
 In the no-replies state the X8 was sending its status packets twice a second and BlueZ received them (the characteristic's
 `Value` over D-Bus changed, `Notifying` true), but Chrome gave the page no `characteristicvaluechanged` event on either
 characteristic. `readValue` worked. `startNotifications` again changed nothing. `stopNotifications` and then
-`startNotifications` brought the events back. So Chrome on Linux keeps a notify session from the earlier connection that no
-longer delivers, and the page's sends then wait for credits that never arrive. The X8 and its adapter were working. The note
-in `x8_bt_tab.js` that blames the adapter for giving no credits after a drop (2026-12-08) describes this. A fix for the page,
-not yet written: `stopNotifications` on both characteristics before a Disconnect, and when no packet arrives in the first 3 s
-of a connection, stop and start them once. Not tried on a phone. Chrome on Linux also often fails to find the X8 on the second
-connect from the same page load, scan or no scan; a reload has connected both times.
+`startNotifications` brought the FIFO's events back; the Credits characteristic still gave none, and a memory read still
+timed out. So Chrome on Linux seems to keep a notify session from the earlier connection that no longer delivers. The X8 and
+its adapter were working. What the page's sends did was not looked at: a send needs a credit and the page starts each
+connection with none (`txCredits` in `x8_bt.js`), so with no Credits event nothing should have gone out, and the page had
+also sent no unlock. The note in `x8_bt_tab.js` that blames the adapter for giving no credits after a drop (2026-12-08)
+probably describes this state.
+
+The first soak differed in one way: `Record` pressed in the silent 4 minutes reported "no answer from the X8", but the X8
+later showed a stopped take of 4 min 9 s, which fits a take that started at that press and ended when the page was reloaded.
+So that time the page's writes reached the X8, and only the replies were lost.
+
+An idea for the page, not written and not tested: `stopNotifications` on both characteristics before a Disconnect, and when
+no packet arrives in the first 3 s of a connection, stop and start them and send the opening packets again (first credit
+grant, status request, unlock). The cycles meant to try the first half did not run, because the second connect from one page
+load kept ending in "X8 not found" (2 of 3 tries, with the scan running). A reload connected both times. Not tried on a
+phone.
 
 **The phantom prompt.** After that, the X8 was in MANUAL showing the stock "PHANTOM: ON, Are you sure?" prompt, and `Record`
 and `BAT DETECTOR` from the page did nothing until it was answered (NO, from the page's picture). What raised the prompt was
