@@ -2363,6 +2363,23 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 80 test file: Older COMB removed (not installed)
+
+B312 is B311 without `Older COMB (3 frequencies)`, which the owner asked to drop (2026-12-09). `work/patch87/#PortaX8_0312.203`,
+SHA-256 `af79b097e1ce83345f2a10adc0b3f1631fe8e4c0c2e1759d1fa6dc16cd9e729b`. All the checks in `tools/x8patch.py` pass,
+bat-app's 237 tests and x8-patch's 110 pass, and `tools/x8emu_watch.py` gives the same counts as for B310. Not run on the unit.
+
+- **Gone:** the switch on SETTINGS > Sound, the 3-frequency comb and its tuning with the wheel and on the waterfall, and COMB's
+  `Tuned to ... kHz` line. COMB is the one that covers all frequencies from Lowest bat call up.
+- **Kept as reserved, so nothing else moves:** in the saved settings, bit 2 of byte 14 (the switch) and byte 7 (its tuning) are
+  written as 0 and not read. Over Bluetooth, bat setting 8 (the switch) is not offered and reads as off, and 36 (COMB tuning)
+  reads as 0; a set of either changes nothing.
+- **The phone page needs no change:** it hides a switch that the X8 does not offer, and shows the COMB tuning slider only while
+  setting 8 is on.
+- **Space:** 4,520 bytes of the patch region are free (88 in B311), ITCM code is 85,192 bytes (86,024) and DTCM 155,364
+  (155,580).
+- `HetComb` stays in bat-dsp: two tests of COMB compare with it, and it takes no room in the patch.
+
 ## Step 79 test file: unlocks wait 1 s after a wrong Remote code (not installed)
 
 B311 is B310 plus a wait in the Bluetooth lock. `work/patch86/#PortaX8_0311.203`, SHA-256
