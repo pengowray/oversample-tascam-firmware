@@ -3,19 +3,47 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-let patch = null;
+/* The two update files the page can make: "bat" (the default) and "fix", TASCAM's firmware with
+   only the Bluetooth freeze fix. Each is loaded when first chosen. */
+const patches = {};
+let kind = "bat";
+let lastFile = null;
+/* Counts the files made, so that a result for an earlier choice is dropped. */
+let runs = 0;
 
-async function loadPatch() {
-  const latest = await (await fetch("patches/latest.json")).json();
-  const folder = `patches/${latest.folder}/`;
-  const manifest = await (await fetch(folder + "manifest.json")).json();
-  const changes = new Uint8Array(await (await fetch(folder + "changes.bin")).arrayBuffer());
-  patch = { manifest, changes };
-  $("build").textContent = `B${manifest.build}`;
+/** What the X8's update screen and this page call the build. */
+function buildName(which, manifest) {
+  return which === "bat" ? `B${manifest.build}` : `${manifest.build}`;
+}
+
+async function loadPatch(which) {
+  if (!patches[which]) {
+    const latest = await (await fetch("patches/latest.json")).json();
+    const folder = `patches/${which === "bat" ? latest.folder : latest.fix.folder}/`;
+    const manifest = await (await fetch(folder + "manifest.json")).json();
+    const changes = new Uint8Array(await (await fetch(folder + "changes.bin")).arrayBuffer());
+    patches[which] = { manifest, changes, name: buildName(which, manifest) };
+    if (which === "bat") $("bat-build").textContent = `Build B${manifest.build}.`;
+  }
+  return patches[which];
+}
+
+/** Shows the chosen kind's note and table, and makes its file again if TASCAM's file is already here. */
+async function choose(which) {
+  kind = which;
+  $("note-bat").hidden = which !== "bat";
+  $("note-fix").hidden = which !== "fix";
+  $("checks").replaceChildren();
+  $("download").hidden = true;
+  const chosen = await loadPatch(which);
+  if (kind !== which) return;
+  const { manifest } = chosen;
+  $("build").textContent = chosen.name;
   $("original-name").textContent = `${manifest.original.name} (V2.03 build 217), ${manifest.original.size.toLocaleString()} bytes`;
   $("original-sha").textContent = manifest.original.sha256;
   $("patched-name").textContent = `${manifest.patched.name}, ${manifest.patched.size.toLocaleString()} bytes`;
   $("patched-sha").textContent = manifest.patched.sha256;
+  if (lastFile) await handle(lastFile);
 }
 
 async function sha256(bytes) {
@@ -52,8 +80,7 @@ async function fromZip(zip) {
 }
 
 /** The patched file: the original with each run of changed bytes written over it. */
-function applyPatch(original) {
-  const { manifest, changes } = patch;
+function applyPatch(original, { manifest, changes }) {
   const out = new Uint8Array(manifest.patched.size);
   out.set(original.subarray(0, Math.min(original.length, out.length)));
   const view = new DataView(changes.buffer, changes.byteOffset, changes.byteLength);
@@ -81,21 +108,25 @@ async function handle(file) {
   const link = $("download");
   link.hidden = true;
   if (link.href) URL.revokeObjectURL(link.href);
+  lastFile = file;
+  const run = ++runs;
   try {
-    if (!patch) await loadPatch();
-    const { manifest } = patch;
+    const made = await loadPatch(kind);
+    const { manifest } = made;
     let bytes = new Uint8Array(await file.arrayBuffer());
     let name = file.name;
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) ({ name, bytes } = await fromZip(bytes));
     const before = await sha256(bytes);
+    if (run !== runs) return;
     const isOriginal = before === manifest.original.sha256;
     if (!check("TASCAM V2.03 build 217", isOriginal,
         isOriginal ? `${name}: SHA-256 matches.`
           : `${name} is not TASCAM's ${manifest.original.name}: its SHA-256 is ${before}. Download V2.03 again from TASCAM.`)) return;
-    const patched = applyPatch(bytes);
+    const patched = applyPatch(bytes, made);
     const after = await sha256(patched);
+    if (run !== runs) return;
     const isExpected = after === manifest.patched.sha256;
-    if (!check(`Patched file B${manifest.build}`, isExpected,
+    if (!check(`Patched file, build ${made.name}`, isExpected,
         isExpected ? `${manifest.patched.name}: SHA-256 matches the published build.`
           : `The result's SHA-256 is ${after}, not the published one. Don't install it; please report this.`)) return;
     link.href = URL.createObjectURL(new Blob([patched], { type: "application/octet-stream" }));
@@ -103,7 +134,7 @@ async function handle(file) {
     link.textContent = `Save ${manifest.patched.name}`;
     link.hidden = false;
   } catch (error) {
-    check("Reading the file", false, error.message);
+    if (run === runs) check("Reading the file", false, error.message);
   }
 }
 
@@ -116,4 +147,10 @@ drop.addEventListener("drop", (e) => {
   drop.classList.remove("over");
   if (e.dataTransfer.files[0]) handle(e.dataTransfer.files[0]);
 });
-loadPatch().catch((error) => { $("build").textContent = `Could not load the patch: ${error.message}`; });
+const failed = (error) => { $("build").textContent = `Could not load the patch: ${error.message}`; };
+document.querySelectorAll('input[name="kind"]').forEach((input) => {
+  input.addEventListener("change", () => input.checked && choose(input.value).catch(failed));
+});
+/* A reload can keep the last radio button checked; the page always starts on the bat detector. */
+document.querySelector('input[name="kind"][value="bat"]').checked = true;
+choose("bat").catch(failed);

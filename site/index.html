@@ -49,6 +49,14 @@
   table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
   th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; width: 9rem; }
+  #kinds { border: 0; padding: 0; margin: 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .kind { display: flex; gap: 0.6rem; align-items: flex-start; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; cursor: pointer; }
+  .kind:has(input:checked) { border-color: var(--accent); }
+  .kind input { margin-top: 0.3rem; }
+  .kind .about { display: block; color: var(--muted); }
+  .note[hidden] { display: none; }
   footer { margin-top: 3rem; color: var(--muted); font-size: 0.9rem; }
 </style>
 </head>
@@ -58,18 +66,34 @@
   <p class="lead">This page makes a bat detector update file for the X8 from TASCAM's own V2.03 firmware. The
     firmware never leaves your computer: the page reads it, changes it and saves the result here.</p>
 
-  <p class="note"><strong>Experimental test build.</strong> This is an unofficial patch, not made or supported by
-    TASCAM. Earlier builds have run on one X8 (hardware version 1.00 build 010); this build has not run on
-    a unit yet. Installing TASCAM's V2.03 file the same way should put the X8 back to stock, since the
-    updater checks only the version, but that has not been tried yet. A power cut or a card removed during
-    any update can leave the unit needing repair.</p>
+  <p class="note" id="note-bat"><strong>Experimental test build.</strong> This is an unofficial patch, not made or
+    supported by TASCAM. It has run on one X8 (hardware version 1.00 build 010). Installing TASCAM's V2.03 file the
+    same way should put the X8 back to stock, since the updater checks only the version, but that has not been
+    tried yet. A power cut or a card removed during any update can leave the unit needing repair.</p>
+  <p class="note" id="note-fix" hidden><strong>Not yet installed on any X8.</strong> This is an unofficial patch, not
+    made or supported by TASCAM. The same fix has run on one X8 inside bat detector builds B310 and B312: about
+    7 hours of recording with Bluetooth in use, without a freeze. Installing TASCAM's V2.03 file the same way should
+    put the X8 back to stock, but that has not been tried yet. A power cut or a card removed during any update can
+    leave the unit needing repair.</p>
 
   <h2>1. Get TASCAM's V2.03 firmware</h2>
   <p>Download <code>portacapture_x8_fw_v203.zip</code> from
     <a href="https://tascam.com/us/product/portacapture_x8/download">TASCAM's Portacapture X8 download page</a>.
     You can use the zip file as it is, or the <code>#PortaX8_0217.203</code> file inside it.</p>
 
-  <h2>2. Choose the file</h2>
+  <h2>2. Choose what to make</h2>
+  <fieldset id="kinds">
+    <legend class="sr">Update file to make</legend>
+    <label class="kind"><input type="radio" name="kind" value="bat" checked>
+      <span><strong>Bat detector, Oversample edition</strong>
+        <span class="about">TASCAM's V2.03 with BAT DETECTOR and BAT PLAYBACK added. <span id="bat-build"></span></span></span></label>
+    <label class="kind"><input type="radio" name="kind" value="fix">
+      <span><strong>TASCAM V2.03 with the Bluetooth freeze fix only</strong>
+        <span class="about">No bat detector. One change to TASCAM's firmware: a fix for a freeze that can happen
+          while the AK-BT1 Bluetooth adapter is in use.</span></span></label>
+  </fieldset>
+
+  <h2>3. Choose TASCAM's file</h2>
   <input type="file" id="file" accept=".zip,.203">
   <label for="file" id="drop">
     <strong>Drop the zip or .203 file here</strong>
@@ -79,7 +103,7 @@
   <ul id="checks" aria-live="polite"></ul>
   <a id="download" hidden>Save the update file</a>
 
-  <h2>3. Install it on the X8</h2>
+  <h2>4. Install it on the X8</h2>
   <ol>
     <li>Power the X8 from USB or the AC adapter, not batteries.</li>
     <li>On the X8, turn on SD CARD READER (GENERAL SETTINGS, OTHER SETTINGS). Copy the update file into the
@@ -92,7 +116,7 @@
   </ol>
   <p>To go back to stock, install TASCAM's <code>#PortaX8_0217.203</code> the same way (not yet tried).</p>
 
-  <h2>This build</h2>
+  <h2 id="table-title">This build</h2>
   <table>
     <tr><th>Build</th><td id="build">loading</td></tr>
     <tr><th>Needs</th><td id="original-name">loading</td></tr>
@@ -108,6 +132,6 @@
     TASCAM and Portacapture are trademarks of TEAC Corporation; this project is not affiliated with them.
   </footer>
 </main>
-<script src="patcher.js"></script>
+<script src="patcher.js?v=2"></script>
 </body>
 </html>
