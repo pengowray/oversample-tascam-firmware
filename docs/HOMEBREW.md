@@ -6642,12 +6642,12 @@ From the owner after an evening with B308 and the phone page. First notes from t
 
 | Request | Notes |
 |---|---|
-| "Can't pair while hold is on", and it should work | The stock firmware asks the HOLD getter in two places near its Bluetooth code (`FUN_80d91138` at command 0x10, `FUN_80da0164`), and both only report the HOLD state to the phone. Nothing found that refuses a connection. Not yet asked whether "pair" means connecting from the phone, or reading the Remote code on the X8's Phone tab, which needs a touch. B287 to B297 made the phone's commands work with HOLD on, so check whether the stock connection report or the adapter's pairing is what HOLD stops. |
+| "Can't pair while hold is on": connecting from the phone page made the X8 flash HOLD (the owner's best memory of it) | The flash is the stock firmware's own notice, not a refusal. `FUN_80d940e0(1)` posts the HOLD notice to the screen, and the stock remote handler `FUN_80d91138` calls it for a phone's command 0x10 when HOLD is on, as start-up does (`FUN_80da0164`). Nothing was found that refuses a connection with HOLD on. Connecting often takes about 3 tries with HOLD off too. To check on the unit: with HOLD on, does the page reach "Connected" after the flash? |
 | Turn the X8's screen off and on from the phone | The patch has a backlight switch for the dimmed screen (B288). |
 | A mono listening option in the bat app, for one earbud | The X8's own mix could do it, but this is wanted for listening only. |
 | Record from 8 s ago, as an option with Record | The stock firmware has PRE REC. Not yet worked out how it applies to takes started from the bat screen or the phone. |
-| "Bat record button is a mess": give three plain choices, Stop, Standby (monitor, live listening) and Record, in place of pressing record twice | Not yet asked whether this is the phone page's buttons, the X8's screen, or both. |
-| "PS mode is missing a button" | Read as pitch shift on the phone page, whose Listening mode has HET, COMB, FD, TE and 1:1. Not confirmed. |
+| "Bat record button is a mess": give three plain choices, Stop, Standby (monitor, live listening) and Record, in place of pressing record twice | Done on the phone page 2026-12-09, which is where it was wanted. No firmware change: Standby is the X8's REC button from stopped, and shows only while REC PAUSE is on. |
+| "PS mode is missing a button" | Pitch shift on the phone page. Done 2026-12-09: a PITCH button (mode 5, offered from B275). |
 | A status bar that stays in view while the phone page scrolls: recording or not, levels | Done on the page 2026-12-09: the state row stays at the top, with six small input levels. |
 | Give the phone the Remote code from the X8 with a "pair" confirmation on its screen, in place of typing 6 digits | Keep the code step apart from Bluetooth pairing, as it is now. See the note on the code's strength below. |
 | Headphone volume from the phone | The dial would stay high and the software would turn the level down, in the bat app and in MANUAL at least, so that changing between them is not a jump in level. |
