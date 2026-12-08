@@ -266,7 +266,7 @@ both are refused as unknown.
 | 5 | Run from batteries on weak USB | |
 | 6 | Set the clock from all chimes | |
 | 7 | Phone remote (commands by sound) | |
-| 8 | Older COMB (3 frequencies) | |
+| 8 | Older COMB (3 frequencies), up to B311. From B312: reserved, not offered, reads as off | |
 | 9 | Faster return to high gain | |
 | 10 | High gain up to -1 dBFS | |
 | 11 | Backlight off when dimmed | |
@@ -278,7 +278,7 @@ both are refused as unknown.
 | 33 | Auto volume | 0 Off, 1 On, 2 Bats only |
 | 34 | Listen to | 0 mix in stereo, 1 mix left, 2 mix right, 3 both inputs, 4 the first, 5 the second |
 | 35 | HET tuning | Units of 100 Hz |
-| 36 | COMB tuning | kHz |
+| 36 | COMB tuning for Older COMB, up to B311. From B312: reserved, reads as 0 | kHz |
 | 37 | FD division | 0 to 4: 4, 8, 10, 16, 20 |
 | 38 | TE factor | 0 to 5: 5, 8, 10, 16, 20, 32 |
 
@@ -293,7 +293,7 @@ The 0x4247 packet:
 | 6 | 3 | The switches, as a 24-bit number: bit n is switch n |
 | 9 | 1 | Bits 0 to 2 Lowest bat call, 3 and 4 Auto volume, 5 to 7 Listen to |
 | 10 | 2 | HET tuning, in units of 100 Hz |
-| 12 | 1 | COMB tuning, in kHz |
+| 12 | 1 | COMB tuning, in kHz (0 from B312) |
 | 13 | 1 | Low 4 bits FD division, high 4 bits TE factor |
 
 The 0x4248 packet:

@@ -300,7 +300,7 @@ Drawing uses `embedded-graphics` and `u8g2-fonts`.
   app's sound is the output, GENERAL SETTINGS > SPEAKER is on and no headphones are in, the stock
   code turns the speaker on. Task 1 runs those stock functions from the key hooks when the answer
   changes. The app is silent in 1:1, and in HET tuned below 30 kHz, with live input while
-  the speaker is in use (and in COMB tuned below 30 kHz, with `Older COMB (3 frequencies)` on). See "The built-in
+  the speaker is in use (and, up to B311, in COMB tuned below 30 kHz with `Older COMB (3 frequencies)` on). See "The built-in
   speaker" in [HOMEBREW.md](HOMEBREW.md) and `crates/x8-patch/src/patch/speaker.rs`.
 - The phone remote presses buttons by posting the same message that a real button press posts, into
   task 1's mailbox (a message block from 0x80D70027, sent with `snd_mbx`). The marker added after a
@@ -497,7 +497,7 @@ on this board. See [HARDWARE.md](HARDWARE.md#opening-the-unit-and-debug-access).
 | B218, B256 and so on | Build numbers of this project's test builds. The packer writes the number into the update file header, and the update screen shows it. HOMEBREW.md has a section for each step. |
 | Bat screen | The patch's own screen, drawn over MANUAL when BAT DETECTOR or BAT PLAYBACK is opened from the LAUNCHER. |
 | HET | Heterodyne: the input is mixed with a tone so that calls near the tone's frequency become audible. |
-| COMB | Many heterodyne tones at once, 8 kHz apart, so calls at all frequencies from Lowest bat call up are audible without tuning. Each call comes out at 1.5 to 9.5 kHz. With `Older COMB (3 frequencies)` on: the older COMB, three tones 30 kHz apart. |
+| COMB | Many heterodyne tones at once, 8 kHz apart, so calls at all frequencies from Lowest bat call up are audible without tuning. Each call comes out at 1.5 to 9.5 kHz. Up to B311, `Older COMB (3 frequencies)` gave the older COMB, three tones 30 kHz apart; B312 removed it. |
 | FD | Frequency division: a zero-crossing divider, as in older detectors. |
 | TE | Time expansion: a captured call, or in BAT PLAYBACK the whole file, played slower. |
 | 1:1 | The input played unchanged. |
