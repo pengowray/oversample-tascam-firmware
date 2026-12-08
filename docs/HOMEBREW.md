@@ -2460,6 +2460,21 @@ Why the Bluetooth task did not sleep is not known. What was checked in the stock
 - Two tasks each asleep waiting for the other would leave the buttons working, so that kind of deadlock is ruled out. Not ruled out:
   the Bluetooth task trying again and again for something that only a lower task can finish.
 
+**A likely cause: a send that waits for the adapter for ever (not confirmed).** The stock set-up of the Bluetooth UART (the
+configuration at `driver + 0x28`, 0x81917C5C) has hardware flow control on in both directions: `enableRxRTS` and `enableTxCTS` are 1, at
+115,200 baud. With CTS on, the UART stops sending in the middle of a packet for as long as the adapter says it is full. The stock UART
+write (`FUN_80e0163c`) then waits for the end of the packet without a time limit, and the task that called it holds the sender's lock.
+The patch sends from task 1, so task 1 would wait: no buttons and no power switch. The adapter fills when the phone stops taking data:
+the page in the background, the phone out of range, or a poor connection. The stock sender reads a "ready" pin once before each
+packet, which is enough for the stock packets of 18 bytes. A picture of the screen is up to `MOST_PACKETS` larger packets sent one after
+another by task 1.
+
+- This fits the buttons, the power switch, the phone that connects and gets no answers, and B306's freeze during picture reads.
+- It does not explain why the DSP task stopped drawing. The Bluetooth task in the rows would then be only the task that was reading
+  the phone's new requests when `watch` looked.
+- A test on B308: read pictures on the phone page (`X8 screen`), then put the page in the background or take the phone out of range,
+  and see whether the X8's buttons stop working.
+
 To do in the next build, so that the next freeze shows its cause:
 
 - `watch` should show several addresses of the running task, read a second apart, and the Bluetooth driver's state: `driver + 0x63E`,
