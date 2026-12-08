@@ -2434,6 +2434,21 @@ under this load, and each time the X8 went on. The rough figure below, once in 1
 support for the cause, short of proof: no run without the fix was made under the same load, and when each repair happened was
 not logged. The next round samples the count every 1.5 s and logs the time, `BLOCKS` and the take's counter at each change.
 
+**Second round, 2026-12-09.** A take from 7:50:31 AM, with the count read every 1.7 s, pictures every 20 s and about 6 memory
+reads a second. The owner stopped it at 10:06:45 AM (2 h 16 min) to install B312. No freeze.
+
+| | |
+|---|---|
+| Repairs | 2: at 7:56:00 AM (5:26 into the take) and 8:01:37 AM (11:03). Count 4 to 6 |
+| File splits | 8:37:07 and 9:23:41 AM, at 46:31 and 46:30 of the take's counter. No repair near either |
+| Screen pictures | 405 read. 3 failed in the first minute, because the page's X8 screen section was closed |
+| 200-byte memory reads | 46,642 read, 2 failed (10:05:21 AM, and 10:06:44 AM at the stop) |
+| `BLOCKS` | 47,999.9 a second over 8,183 s |
+
+The first repair came between two picture reads: the last one had ended 5 to 7 s before. The second was seen 1.4 s after a
+picture read ended, with the count read every 1.7 s, so it happened in the last 0.3 s of that read or just after it. Two
+repairs do not show a pattern. Both rounds together: 6 repairs in about 6.9 hours with B310 running, none in the last 2 hours.
+
 The take's counter read 0:06:55 at the end, so the take was split into files: at 192 kHz float stereo a 4 GB file lasts about
 46.6 min, which gives 5 splits and 6 files. BROWSE lists `261209_0204` to `261209_0210` and the next name is `261209_0211`. The
 page does not show lengths, so the files were not checked. After the script's Stop the page showed `Standby`, and BROWSE was
