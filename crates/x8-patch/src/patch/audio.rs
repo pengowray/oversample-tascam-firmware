@@ -216,6 +216,10 @@ unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) ->
         HOOK_CYCLES_PER_S.store(HOOK_CYCLES.swap(0, Relaxed), Relaxed);
         super::crash::watch();
     }
+    // The ITCM copy only: the patch region has no room for it twice, and a bat screen runs this copy.
+    if ITCM && super::crash::sampling() {
+        super::crash::sample();
+    }
     if rate_class() != 2 {
         return result;
     }

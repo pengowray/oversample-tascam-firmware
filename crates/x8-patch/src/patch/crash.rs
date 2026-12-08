@@ -1,7 +1,7 @@
 //! The crash screen. The stock fault handlers are endless loops, and a stock assertion (`bkpt 0xab`
 //! without a debugger) ends in one of them, so a crash used to look like a frozen screen with nothing
 //! to say what had happened. The hook shows what stopped, where, and the likely return addresses on
-//! the stack. `watch` shows the same, without stopping anything, when the bat app's task has not run
+//! the stack. `watch` shows what runs in the bat app's place, without stopping anything, when its task has not run
 //! for `STUCK_S` seconds.
 
 use core::fmt::Write as _;
@@ -12,7 +12,7 @@ use bat_app::fb::Rgb565Buffer;
 use embedded_graphics::pixelcolor::Rgb565;
 
 use super::screen::{Line, STRIP_ROWS, draw_strip};
-use super::state::{BAT_ACTIVE, LOAD_SECOND};
+use super::state::{BAT_ACTIVE, ITCM_OK, LOAD_SECOND};
 use super::task::task_running;
 use super::{patch_build, spare, stock, system_state};
 use x8_patch::link_read::allowed;
@@ -20,8 +20,21 @@ use x8_patch::link_read::allowed;
 /// Configurable and hard fault status, then the addresses of a memory and a bus fault.
 const STATUS: [*const u32; 4] =
     [0xe000_ed28 as *const u32, 0xe000_ed2c as *const u32, 0xe000_ed34 as *const u32, 0xe000_ed38 as *const u32];
-/// Seconds without a pass of the bat app's task before `watch` shows the screen.
+/// Seconds without a pass of the bat app's task before `watch` starts to look at what runs in its
+/// place, and seconds of looking before it shows the screen.
 const STUCK_S: u32 = 8;
+const LOOK_S: u32 = 2;
+/// Audio interrupts that `sample` looks at: under a second's worth at 96 and 192 kHz.
+const SAMPLES: u32 = 16_384;
+/// Interrupt control and state. Bit 11 is 0 in a handler that interrupted another handler.
+const ICSR: *const u32 = 0xe000_ed04 as *const u32;
+const RETURNS_TO_TASK: u32 = 1 << 11;
+/// The interrupts being handled, a bit each (IABR0 to IABR4).
+const ACTIVE: *const [u32; 5] = 0xe000_e300 as *const [u32; 5];
+/// The stock Bluetooth driver's state, and its UART (LPUART4), whose address the driver holds in
+/// its first word once it has set the UART up.
+const BLUETOOTH_DRIVER: usize = 0x8191_7c34;
+const BLUETOOTH_UART: usize = 0x4019_0000;
 
 /// Takes the place of the stock fault handlers: each is `b .`. Passes on the stack that was in use.
 #[unsafe(naked)]
@@ -87,11 +100,64 @@ pub(super) fn watch() {
     let seconds = SECONDS.load(Relaxed) + 1;
     SECONDS.store(seconds, Relaxed);
     if seconds == STUCK_S {
+        NESTED.store(0, Relaxed);
+        PC_LOW.store(u32::MAX, Relaxed);
+        PC_HIGH.store(0, Relaxed);
+        for seen in &ACTIVE_SEEN {
+            seen.store(0, Relaxed);
+        }
+        SAMPLES_LEFT.store(SAMPLES, Relaxed);
+    }
+    if seconds == STUCK_S + LOOK_S {
         let frame: usize;
         // SAFETY: reads the stack pointer of the task that the interrupt stopped.
         unsafe { core::arch::asm!("mrs {}, psp", out(reg) frame, options(nomem, nostack, preserves_flags)) };
         show(frame, true);
     }
+}
+
+// What `sample` saw (the audio interrupt only): how many interrupts are still to look at, how many
+// had interrupted another handler, every interrupt that was being handled in any of them, and the
+// lowest and highest address at which the task underneath had stopped.
+static SAMPLES_LEFT: AtomicU32 = AtomicU32::new(0);
+// The rest are in DTCM, which has more room than the patch region; `watch` sets them before
+// `sample` first runs.
+#[unsafe(link_section = ".dtcm")]
+static NESTED: AtomicU32 = AtomicU32::new(0);
+#[unsafe(link_section = ".dtcm")]
+static ACTIVE_SEEN: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
+#[unsafe(link_section = ".dtcm")]
+static PC_LOW: AtomicU32 = AtomicU32::new(0);
+#[unsafe(link_section = ".dtcm")]
+static PC_HIGH: AtomicU32 = AtomicU32::new(0);
+
+/// Whether `watch` wants `sample` called from this audio interrupt.
+#[inline(always)]
+pub(super) fn sampling() -> bool {
+    SAMPLES_LEFT.load(Relaxed) != 0
+}
+
+/// Note what this audio interrupt stopped: a task or another handler, and where the task was. With
+/// `SAMPLES` of these, a task that never sleeps shows as a narrow range of addresses, and an
+/// interrupt that comes without end shows as a high count of handlers and its bit in `ACTIVE_SEEN`.
+#[cold]
+#[inline(never)]
+pub(super) fn sample() {
+    SAMPLES_LEFT.store(SAMPLES_LEFT.load(Relaxed) - 1, Relaxed);
+    // SAFETY: system control registers, read from a handler.
+    let (state, active) = unsafe { (ICSR.read_volatile(), ACTIVE.read_volatile()) };
+    if state & RETURNS_TO_TASK == 0 {
+        NESTED.store(NESTED.load(Relaxed) + 1, Relaxed);
+    }
+    for (seen, now) in ACTIVE_SEEN.iter().zip(active) {
+        seen.store(seen.load(Relaxed) | now, Relaxed);
+    }
+    let frame: usize;
+    // SAFETY: reads the stack pointer of the task underneath.
+    unsafe { core::arch::asm!("mrs {}, psp", out(reg) frame, options(nomem, nostack, preserves_flags)) };
+    let pc = word(frame + 24);
+    PC_LOW.store(PC_LOW.load(Relaxed).min(pc), Relaxed);
+    PC_HIGH.store(PC_HIGH.load(Relaxed).max(pc), Relaxed);
 }
 
 /// A word of memory, or 0 where there is none.
@@ -138,9 +204,21 @@ impl Rows {
 ///   `de42` a Rust panic in the patch.
 /// - r: r0 to r3.
 /// - f: the fault status registers (`STATUS`).
-/// - b: the build number, with 1 in the low half from `watch`; then the 3 words at r2, which for a
-///   stock assertion are the addresses of the file name, the line number and the expression's address.
+/// - b: the build number, with 0 in the low half; then the 3 words at r2, which for a stock
+///   assertion are the addresses of the file name, the line number and the expression's address.
 /// - s: likely return addresses on the stack, up to 64, with the latest call first.
+///
+/// From `watch` the first row says that the bat screen is stuck, p and r are of the task that the
+/// audio interrupt stopped (not always the DSP task), and in place of f and b there are:
+///
+/// - n: of `SAMPLES` audio interrupts, how many had interrupted another handler; `SAMPLES`; the
+///   lowest and the highest address at which the task underneath had stopped.
+/// - a: the interrupts that were being handled in any of them, IABR0 to IABR3.
+/// - b: the build number, with 1 in the low half, or 3 when the ITCM check has failed; IABR4; the
+///   Bluetooth UART's STAT and CTRL.
+/// - u: the word at `driver + 0x63C` of the Bluetooth driver (its state is the high half);
+///   `driver + 0x648`; the UART ring's two positions (`handle + 0x20`); the word at `handle + 0x2C`
+///   (the receive state is its second byte).
 #[cold]
 #[inline(never)]
 fn show(frame: usize, stuck: bool) {
@@ -153,15 +231,33 @@ fn show(frame: usize, stuck: bool) {
 
     let pushed: [u32; 8] = core::array::from_fn(|i| word(frame + 4 * i));
     let [r0, r1, r2, r3, _, lr, pc, xpsr] = pushed;
-    rows.add("X8 STOPPED. Photograph this, then take the batteries out.");
+    rows.add(if stuck {
+        "Bat screen stuck. Photograph this."
+    } else {
+        "X8 STOPPED. Photograph this, then take the batteries out."
+    });
     rows.hex(b'p', &[pc, lr, xpsr, frame as u32]);
     rows.hex(b'r', &[r0, r1, r2, r3]);
-    // SAFETY: fault status registers, read from an exception handler.
-    rows.hex(b'f', &STATUS.map(|r| unsafe { r.read_volatile() }));
-    rows.hex(
-        b'b',
-        &[patch_build() << 16 | stuck as u32, word(r2 as usize), word(r2 as usize + 4), word(r2 as usize + 8)],
-    );
+    if stuck {
+        let seen = |i: usize| ACTIVE_SEEN[i].load(Relaxed);
+        let driver = |offset: usize| word(BLUETOOTH_DRIVER + offset);
+        // The UART's registers only once the driver has set it up: before that its clock may be off.
+        let uart_on = driver(0) as usize == BLUETOOTH_UART;
+        // SAFETY: a register of LPUART4, which the driver has set up.
+        let uart = |offset: usize| {
+            if uart_on { unsafe { ((BLUETOOTH_UART + offset) as *const u32).read_volatile() } } else { 0 }
+        };
+        let handle = driver(0x24) as usize;
+        let flags = 1 | (!ITCM_OK.load(Relaxed) as u32) << 1;
+        rows.hex(b'n', &[NESTED.load(Relaxed), SAMPLES, PC_LOW.load(Relaxed), PC_HIGH.load(Relaxed)]);
+        rows.hex(b'a', &[seen(0), seen(1), seen(2), seen(3)]);
+        rows.hex(b'b', &[patch_build() << 16 | flags, seen(4), uart(0x14), uart(0x18)]);
+        rows.hex(b'u', &[driver(0x63c), driver(0x648), word(handle + 0x20), word(handle + 0x2c)]);
+    } else {
+        // SAFETY: fault status registers, read from an exception handler.
+        rows.hex(b'f', &STATUS.map(|r| unsafe { r.read_volatile() }));
+        rows.hex(b'b', &[patch_build() << 16, word(r2 as usize), word(r2 as usize + 4), word(r2 as usize + 8)]);
+    }
     // Return addresses: odd, in the stock code, the patch or ITCM.
     let mut found = [0; 4];
     let mut count = 0;
