@@ -6642,7 +6642,7 @@ From the owner after an evening with B308 and the phone page. First notes from t
 
 | Request | Notes |
 |---|---|
-| "Can't pair while hold is on", and it should work | Not looked at, and not yet asked whether "pair" means connecting from the phone or the X8's own pairing screen. B287 to B297 made the phone's commands work with HOLD on, so check whether the stock connection report or the adapter's pairing is what HOLD stops. |
+| "Can't pair while hold is on", and it should work | The stock firmware asks the HOLD getter in two places near its Bluetooth code (`FUN_80d91138` at command 0x10, `FUN_80da0164`), and both only report the HOLD state to the phone. Nothing found that refuses a connection. Not yet asked whether "pair" means connecting from the phone, or reading the Remote code on the X8's Phone tab, which needs a touch. B287 to B297 made the phone's commands work with HOLD on, so check whether the stock connection report or the adapter's pairing is what HOLD stops. |
 | Turn the X8's screen off and on from the phone | The patch has a backlight switch for the dimmed screen (B288). |
 | A mono listening option in the bat app, for one earbud | The X8's own mix could do it, but this is wanted for listening only. |
 | Record from 8 s ago, as an option with Record | The stock firmware has PRE REC. Not yet worked out how it applies to takes started from the bat screen or the phone. |
