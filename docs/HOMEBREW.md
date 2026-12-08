@@ -2475,11 +2475,39 @@ another by task 1.
 - A test on B308: read pictures on the phone page (`X8 screen`), then put the page in the background or take the phone out of range,
   and see whether the X8's buttons stop working.
 
+**Tests from a PC on B308 (2026-12-09): a full adapter did not freeze the X8.** Chrome on the PC connected with the phone page, and a
+script in the page stopped the page's grants of credits, so the adapter could pass nothing on.
+
+| Test | Result |
+|---|---|
+| No credits, with only the stock status packets arriving (about 13 a second) | The packets stopped after 130 more. The page ended the connection. After a new connection the X8 answered. |
+| No credits, with 90 requests for a picture of the screen (8 packets each) in 20 s | The same: the X8 answered after a new connection. |
+| A loop of connections, each with picture requests and then a sudden end, some without credits | 6 rounds in 6 min, no freeze. The PC's connections often failed or got no credits just after an earlier one ended, so this test says little. |
+
+So the send that waits for the adapter does not explain the freeze by itself.
+
+**The stock firmware has the same kind of freeze with an AK-BT1 fitted.** On tascamforums.com (threads 10486 and 10893, 2024 and 2025)
+owners report an X8 on V2.00 or V2.01 that stops during a take with the screen and the buttons dead, until the batteries are taken
+out. One of them had no more freezes after taking the AK-BT1 out, and another had them with the adapter fitted but Bluetooth off. One
+reported 18 hours without a freeze on the firmware of August 2025. TASCAM's notes for V2.00 list a fixed hang "while connected via
+Bluetooth", and for V2.02 "operation stability has been improved in other ways".
+
+**V2.03's Bluetooth code is V2.01's.** Compared byte for byte, the Bluetooth task (`FUN_80de07f8`), the AT parser, the sender and the
+UART driver differ only in the offsets of their calls. The task has priority 3 and 3 KB of stack in both. So whatever TASCAM changed in
+V2.02 was somewhere else, and a fault in this code would still be there.
+
+**A fault in the stock packet reader, found while reading (not the cause of this freeze).** `FUN_80d90d58` adds a payload packet's
+length to its place in the frame in 16 bits. A payload packet (class 0xF0) with a length of 0xFFF2 would leave the place where it was,
+and the Bluetooth task would read the same packet for ever. The rows of this freeze show the task outside that function. With the
+Remote code on, the patch drops such a packet from a phone that has not given the code.
+
 To do in the next build, so that the next freeze shows its cause:
 
 - `watch` should show several addresses of the running task, read a second apart, and the Bluetooth driver's state: `driver + 0x63E`,
   `+ 0x648`, `+ 0x630`, the ring's two positions a second apart, and the UART's status register.
 - `watch` should also show the DSP task's own saved registers, and whether the ITCM check has failed.
+- To consider: give the Bluetooth task a priority below task 1's. A Bluetooth task that never sleeps would then stop Bluetooth and
+  the bat screen, and the buttons and the take would go on.
 - Its first row should not say `X8 STOPPED`, because `watch` stops nothing.
 
 ## Step 75 test file: a crash screen (installed 2026-12-07, no crash so far)
