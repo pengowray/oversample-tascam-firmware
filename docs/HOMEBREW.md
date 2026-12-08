@@ -6741,13 +6741,26 @@ seen in code.
   (`FUN_80dcee10`) also forces REC PAUSE and PRE REC on and AUTO REC and AUTO MARK off, and REC during a take no longer pauses.
 - **Why it does not fit bat takes as it is.** The pre-record rings are at 0x822f3ad8, 19,021,824 bytes, which is 12 slots of
   2.064 s in float at 192 kHz, and the main write ring starts right after them. At 8.256 s a float slot is 6,340,608 bytes.
-  If a track's slot number is its track number (inferred), tracks 1 to 3 fit in float and 1 to 4 in 24-bit, and inputs 3 and 4
+  A track's slot number is its track number (see below), so tracks 1 to 3 fit in float and 1 to 4 in 24-bit, and inputs 3 and 4
   are the third and fourth tracks: a float take on them would write over the main ring. No guard was seen. Six tracks and the
   mix in float need 50.7 MB.
 - **No spare 12 MB of SDRAM was found.** The only large block is the main write ring (8.256 s a track). Making it shorter
   would leave less room for a slow card.
-- **To find out next:** which slot each track uses, so that a 2-track take on inputs 3 and 4 could have the first two slots
-  (12.7 MB for 8 s in float fits the 19 MB); and what job 0x55 (the 0x0FFF setter at 0x80dc3480) checks.
+- **A track's slot is its track number** (seen in a second reading, same day). The ITCM writers `FUN_00018bdc` and
+  `FUN_00018f34` step through 8 slots and write where the track mask (0x81cbe698) has a bit set; mask bit, input and slot share
+  one index. So a take on inputs 3 and 4 uses slots 2 and 3 whatever else is armed. In the 8 s mode at 192 kHz float, slot 2
+  is 0x82f0bad8 to 0x83517ad8 and slot 3 is the first slot of the main ring: the stock 8 s mode cannot be used for that take
+  without moving a ring. The area has room for 12 normal float slots because DUAL REC has a second set of 8.
+- **To find out next:** what job 0x55 (the 0x0FFF setter at 0x80dc3480) checks, and whether the patch could point slots 2
+  and 3 at the unused slots 0 and 1 for a 2-track take.
+
+**Spare SDRAM for the patch's screen frame: none that is always free.** The same reading looked for 310 KB outside the patch
+region. Everything from 0x822f3ad8 to 0x865e1d88 has an owner: the pre-record rings, the main write rings (0x83517ad8 to
+0x86577ad8), a delay line and two small buffers after them, then app objects; the heap ends where the pre-record area starts.
+PRE REC at its normal length never writes 0x82f0bad8 to 0x83517ad8 (6.3 MB), but the stock player's rings use the same area
+(a 176.4 or 192 kHz float file fills it to the end), and so do the 8 s mode, the updater and a Bluetooth upload. The top of
+it, ending at 0x83517ad8, could hold a frame that is redrawn every time, as long as nothing is kept there while a file plays.
+Not decided; B312 has 4,520 bytes free without it.
 
 **Headphone volume from the phone.** The stock firmware has one digital level for everything it plays: CAMERA SETTINGS >
 OUTPUT LEVEL, 0 dB to -10 dB in 1 dB steps (settings + 0x253, Bluetooth message 0x0F31). `FUN_000168d4` in ITCM turns the
