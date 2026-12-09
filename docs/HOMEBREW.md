@@ -2365,10 +2365,10 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, not installed)
 
-`work/patch90/#PortaX8_0315.203`, SHA-256 `8c946f3566d7190efdddf6835d381200625ec5b131f4c42156abf55a30d05447`, with its ELF
-beside it. B314 plus four of the five requests in "Requests from use in the field". The packer's checks pass, the host
-tests pass, and `tools/x8prerec_check.py` passes. Nothing here has run on a unit. Header version 32. Patch region free:
-6,456 bytes. DTCM free: 1,044. ITCM free: 12,360.
+`work/patch90/#PortaX8_0315.203`, SHA-256 `03fb876c800f8526d4bbc616894a0282e4e6eb06dd17599536da6f2d7fc01822`, with its ELF
+beside it. B314 plus the five requests in "Requests from use in the field". The packer's checks pass, the host
+tests pass, and `tools/x8prerec_check.py` and `tools/x8ask_check.py` pass. Nothing here has run on a unit. Header version 32. Patch region free:
+5,368 bytes. DTCM free: 1,044. ITCM free: 12,376.
 
 | Request | What B315 does |
 |---|---|
@@ -2376,7 +2376,7 @@ tests pass, and `tools/x8prerec_check.py` passes. Nothing here has run on a unit
 | Turn the X8's screen off and on from the phone | Message 0x424E, and status bit 4 |
 | A mono listening option, for one earbud | SETTINGS > Sound > Mono, setting 19 over Bluetooth |
 | Record from 8 s ago | A longer PRE REC on bat takes: see below. 6.2 s for inputs 3 and 4 in float, 8.3 s for some other choices |
-| The Remote code given to the phone with a confirmation on the X8 | Not built. It was put off when 120 bytes were left; 6,456 are free now (see Space below) |
+| The Remote code given to the phone with a confirmation on the X8 | Message 0x424F and a button on SETTINGS > Phone: see below |
 
 ### Headphone volume
 
@@ -2403,6 +2403,34 @@ one sort of 160 history slots at each marked call), all of it in ITCM, whose loa
 insertion sort in its place gave 6,448 bytes back in both. The slots are a ring written in time order, so it moves at
 most 6,400 entries.
 
+### The Remote code from the X8
+
+The phone asks with message 0x424F and a number from 10 to 99 that it shows (docs/BLUETOOTH.md has the message and
+its rules). While it asks, SETTINGS > Phone shows a filled button "Give code to phone showing 47" where the QR code
+is, with "Phone asks for code. Press only if your phone also shows 47. Nothing is sent otherwise" beside it. A touch
+gives that phone the code, and the phone unlocks in the usual way.
+
+Decisions, with the advisor's review:
+
+- **Only on SETTINGS > Phone.** A locked phone may be a stranger's and can ask at any time, a take included. On any
+  other screen the X8 shows nothing, and the phone is told which screen to open.
+- **Only a touch.** The button is not a setting, so the wheel cannot press it. Its rectangle is the QR code's,
+  which no other control overlaps, and a touch in its first half second is not taken.
+- **The code is only handed over.** The message cannot unlock the link, and the wait after a wrong unlock is as
+  before.
+- **Tied to the connection and the number.** A connect clears a request and a press. The code goes once, to the
+  pressed number, within 5 s of the press.
+- **In clear.** The digits cross Bluetooth unencrypted after the press.
+
+A reviewer who saw only the first picture read "the same number" as the code and "phone 47" as a phone's name, and
+did not take the grey button for one; the wording and the fill come from that.
+
+**Checked:** host tests of the gate (first packet only, not as a get, does not unlock) and of the app (the button
+only on the Phone page with a code in use, a touch gives the number once, the wheel gives nothing); in the emulator
+(`tools/x8ask_check.py`, 16 cases) each state, the code sent once and only to the pressed number, a press older than
+5 s, a connect clearing both, and the gate hook reading the request alone on a locked link. **Not checked:** on the
+unit, and with the phone page against a real X8.
+
 ### Screen off and on
 
 Off sets the stock dimmed flag and level 0, as the stock BACKLIGHT timer does, then writes PWM 0. `backlight::follow`
@@ -2411,6 +2439,11 @@ flag; it relights only when BACKLIGHT is not OFF, and with OFF the patch writes 
 on a bat screen and a button under HOLD do not wake, as with Backlight off when dimmed.
 
 ### Mono
+
+The switch is directly under Listen to on the Sound page, without a line of its own: Listen to's line says what each
+ear hears. The panels under it move up 46 px while Mono is not shown (`layout::under_mono`), which one input heard
+gives. Auto volume's note "Changes what you hear, not the recording" has its own line under the name; as a tag beside
+the name it read on from it.
 
 With Mono on, `wants_stereo` is false, so HET, COMB, PITCH and 1:1 run one chain on the average of the two inputs, as FD
 and TE always do. Saved in bit 4 of byte 14.
@@ -2477,7 +2510,9 @@ BAT DETECTOR gives the stock length.
 5. Arming another track during standby: if the ring is not armed again, that track's file starts with sound from the
    wrong place. Read from the code only that the copy uses the mask of the moment.
 6. Volume: is there any loud moment at an unmute, on opening an app, or with USB audio?
-7. Screen off from the phone on USB power, where the stock firmware writes the brightness again from time to time: does
+7. The Remote code from the X8: with the phone page, does the button appear on SETTINGS > Phone within a second or
+   two, does a touch give the code, and does the page then connect? Does it go when the phone cancels?
+8. Screen off from the phone on USB power, where the stock firmware writes the brightness again from time to time: does
    it flash?
 
 ## Step 82 test file: a phone deletes files only with the Remote code (B314, not installed)

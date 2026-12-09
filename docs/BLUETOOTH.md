@@ -151,8 +151,10 @@ The link seems to have no pairing of its own (see "The link"), so the remote cod
 
 - Each connection starts locked. A locked X8 drops every packet from the phone, TASCAM's own
   packets included, so TASCAM's app cannot control it.
-- Two packets get through a locked link, each only as the first packet of a write: a status get
-  (0x4240) and an unlock (0x4243). Anything after them in the same write is not read.
+- Three packets get through a locked link, each only as the first packet of a write: a status get
+  (0x4240), an unlock (0x4243) and, from B315, a request for the code (0x424F), which the X8
+  answers with the code only after a press on its own screen. Anything after them in the same
+  write is not read.
 - An unlock with the right check opens the link until the phone disconnects.
 - The X8 still sends its state (meters, file name and the rest) over a locked link.
 - The lock works whether or not a bat screen has been opened since power-on: until then the patch
@@ -417,6 +419,49 @@ dim (PWM 1). A touch or a button on the X8 turns the light back on, as after the
 screen and a button while HOLD is on do not, as they do not after the stock dim either. It works on every
 screen and with every BACKLIGHT setting (`patch/backlight.rs`): with BACKLIGHT at OFF the stock wake clears
 the dimmed flag without writing the light, and the patch then writes the BRIGHTNESS level.
+
+### 0x424F, set: ask the X8 for the Remote code (from B315)
+
+For a phone that does not have the code yet. The phone picks a number from 10 to 99 and shows it. While the phone
+asks, the X8's SETTINGS > Phone page shows a button with the same number in place of the QR code. A touch on that
+button gives the code to the phone's next request. The phone then unlocks with 0x4243 as if the code had been
+typed: this message never unlocks the link itself.
+
+The request has the number at offset 6. A number outside 10 to 99, and a get, are refused. The answer:
+
+| Offset | Bytes | Value |
+|---|---|---|
+| 6 | 1 | State, below |
+| 7 | 1 | The request's number (0 with state 0) |
+| 8 | 6 | With state 4, the code's six ASCII digits. Otherwise 0 |
+
+| State | Meaning |
+|---|---|
+| 0 | The Remote code switch is off: there is no code to give, and none is needed |
+| 1 | No bat screen is open on the X8 |
+| 2 | A bat screen is open, but it is not SETTINGS > Phone |
+| 3 | The button is on the X8's screen |
+| 4 | The button was pressed: the code follows |
+
+Rules:
+
+- The phone repeats the request once a second with the same number. The X8 forgets a request that is not repeated
+  for 3 s, and the button goes.
+- The X8 sends nothing by itself. The code is sent once, to the first request with the pressed number in the 5 s
+  after the press.
+- Only a touch presses the button; the wheel and the buttons do not, and HOLD locks the touch screen. A touch in
+  the first half second after the button appears is not taken.
+- A new connection clears the request and the press, so a press never serves a phone that connects afterwards.
+- The X8 does not change screens, beep or show a notice when a phone asks. On any other screen the phone gets state
+  1 or 2 and the X8 shows nothing.
+- The 1 s wait after an unlock with a wrong check is not changed.
+
+**The code crosses the link unencrypted** after the press. A receiver in range at that moment could record it. An
+unlock does not carry the code, only a 16-bit check, but two recorded unlocks are enough to work a 6-digit code out
+(docs/HOMEBREW.md, "How strong the Remote code is"), so this is the same limit: Bluetooth range.
+
+`patch/bluetooth.rs` (`code_request`, the `ASK` arm of `bluetooth_hook`), `link_lock::gate`, and in the app
+`BatApp::set_code_asked`, `code_prompt_shown`, `take_code_given`. Checked in the emulator by `tools/x8ask_check.py`.
 
 ### PLAY from the phone (button 0x09)
 
