@@ -72,9 +72,31 @@ The freeze adds one thing: the X8 cannot be used until it is restarted, and the 
 
 ## The fix
 
-Two bytes. The instruction that cuts the place to 16 bits (`uxth r5, r5` at 0x80D90ED8) becomes a `nop`. The place
-then goes past the end of the frame after such a packet, and the loop's own end check stops it. Frames without such
-a packet are read as before.
+Two bytes. The instruction that cuts the place to 16 bits becomes a `nop`.
+
+The reader's place in the frame is `r5`. The end of a payload packet's handling, and the top of the loop that every
+packet returns to:
+
+```
+80d90fea  add   r5, sb                ; place += the length that was read (0xFFF2)
+80d90fec  bl    0x80d91014            ; the packet's handler
+80d90ff0  adds  r5, #0xe              ; place += 14
+80d90ff2  b     0x80d90ed8
+
+80d90ed8  uxth  r5, r5                ; place cut to 16 bits      <- becomes: nop
+80d90eda  ldr   r0, [sp, #0x1c]       ; the frame's length less 14
+80d90ee0  cmp   r0, r5
+80d90ee2  blt.w 0x80d91002            ; past the end: leave the loop
+80d90ee6  ldrb  r1, [r7, r5]          ; the next byte, looked at for 'D'
+```
+
+| | Stock | Fixed |
+|---|---|---|
+| Bytes at 0x80D90ED8 | `ad b2` (`uxth r5, r5`) | `00 bf` (`nop`) |
+| Place after a packet at 84 with length 0xFFF2 | 84 + 0xFFF2 + 14 = 0x10054, cut to 0x0054: the same packet | 0x10054, past the end: the loop ends |
+
+The place is used as an index only after the end check, so a value above 0xFFFF is never used to read memory. For a
+frame without such a packet the place never reaches 0x10000, and the `uxth` did nothing.
 
 ## What the bat firmware does about the wider problem
 
