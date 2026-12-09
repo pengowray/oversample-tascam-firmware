@@ -2554,6 +2554,20 @@ turning the notifications off before a disconnect prevents the fault, and the re
 only run against the fake X8. Chrome on Linux stays slow and sometimes fails to find the X8 on a later connect of a page
 load; a reload has connected every time. Not tried on a phone.
 
+**What makes a connect fail, timed 2026-12-09.** 14 `gatt.connect` calls on the remembered X8 from Chrome on Linux, with no
+`bluetoothctl` scan running:
+
+| Error | When | The next try |
+|---|---|---|
+| "Connection attempt failed" (4 times) | after 1.6 to 7.3 s | made at once, connected in under 1 ms every time |
+| "Bluetooth Device is no longer in range" (two runs of 6) | in under 3 ms | the same error: BlueZ had dropped the X8 from its list |
+
+`watchAdvertisements` never gave an `advertisementreceived` event in 20 s. After one such wait the connect worked, after
+another it was still "no longer in range", so it is not a dependable way to start a scan. The page had waited up to 5 s for
+an advertisement between tries; batchi-chime 9d3a803 (not pushed, not tried on an X8) tries again at once after a slow failure,
+opens the chooser after two failures at once (the chooser scans), and gives a device picked in the chooser 3 tries where it
+had 1. The last one is the likely cause of "a retry or two" on a phone, where the chooser is used every time.
+
 **A second copy of the X8 on a phone, 2026-12-09.** The owner's phone connected to the X8 as a new device, without its
 Remote code, so the bat commands did not show. When the remembered id does not connect, the chooser opens on the next press,
 and that press added the X8 again in place of giving the selected X8 its new id. Fixed in batchi-chime 67a3fdf (pushed,
