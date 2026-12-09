@@ -317,6 +317,9 @@ pub enum Setting {
     /// Whether both ears hear the same sound, for listening with one earbud: see
     /// [`BatApp::mono`].
     Mono,
+    /// On while a phone has turned the host's output down. Turning it off undoes that: see
+    /// [`BatApp::set_output_down_db`].
+    PhoneVolume,
     /// Whether the host runs from its cells when a USB supply is weak, instead of asking about
     /// the supply: see [`BatApp::set_power_option_available`].
     CellsOnWeakUsb,
@@ -332,7 +335,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Setting; 20] = [
+    pub const ALL: [Setting; 21] = [
         Setting::LowestBatCall,
         Setting::ListenTo,
         Setting::AutoLevel,
@@ -344,6 +347,7 @@ impl Setting {
         Setting::MuteWhileRecording,
         Setting::Speaker,
         Setting::Mono,
+        Setting::PhoneVolume,
         Setting::CellsOnWeakUsb,
         Setting::FasterReturn,
         Setting::LaterLowGain,
@@ -368,7 +372,8 @@ impl Setting {
             | Setting::AutoLevel
             | Setting::MuteWhileRecording
             | Setting::Speaker
-            | Setting::Mono => {
+            | Setting::Mono
+            | Setting::PhoneVolume => {
                 SettingsPage::Sound
             }
             Setting::ClockFromRemote | Setting::PhoneCode => SettingsPage::Phone,
@@ -799,6 +804,9 @@ pub struct BatApp<'a> {
     speaker_switch: bool,
     /// See [`mono`](Self::mono).
     mono_switch: bool,
+    /// See [`set_output_down_db`](Self::set_output_down_db).
+    output_down_db: u8,
+    output_down_undone: bool,
     /// The output's gain for Mute while recording and for 1:1 on a speaker: 1 heard, 0 silent,
     /// between while fading.
     listen_gain: f32,
@@ -995,6 +1003,8 @@ impl<'a> BatApp<'a> {
             field!((*this).settings_kept).write(false);
             field!((*this).speaker_switch).write(true);
             field!((*this).mono_switch).write(false);
+            field!((*this).output_down_db).write(0);
+            field!((*this).output_down_undone).write(false);
             field!((*this).listen_gain).write(1.0);
             field!((*this).modes_skipped).write(false);
             field!((*this).pause_refused_until).write(0);
@@ -1499,6 +1509,7 @@ impl<'a> BatApp<'a> {
             Setting::MuteWhileRecording => self.mute_while_recording,
             Setting::Speaker => self.speaker_switch,
             Setting::Mono => self.mono_switch,
+            Setting::PhoneVolume => self.output_down_db != 0,
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb,
             Setting::FasterReturn => self.faster_return,
             Setting::LaterLowGain => self.later_low_gain,
@@ -1522,6 +1533,7 @@ impl<'a> BatApp<'a> {
             Setting::MuteWhileRecording => self.set_mute_while_recording(on),
             Setting::Speaker => self.speaker_switch = on,
             Setting::Mono => self.mono_switch = on,
+            Setting::PhoneVolume => self.output_down_undone |= !on,
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb = on,
             Setting::FasterReturn => self.faster_return = on,
             Setting::LaterLowGain => self.later_low_gain = on,
@@ -1918,6 +1930,22 @@ impl<'a> BatApp<'a> {
         self.mono_switch
     }
 
+    /// The host says how many dB a phone has turned its output down, in every app (0 for none).
+    /// While it is not 0 the Sound page shows it, with a switch that undoes it.
+    pub fn set_output_down_db(&mut self, db: u8) {
+        self.output_down_db = db;
+    }
+
+    pub fn output_down_db(&self) -> u8 {
+        self.output_down_db
+    }
+
+    /// Whether that switch has been turned off since the last call: the host then sets its
+    /// output back to full.
+    pub fn take_output_down_undone(&mut self) -> bool {
+        core::mem::take(&mut self.output_down_undone)
+    }
+
     pub fn set_speaker_switch(&mut self, on: bool) {
         self.speaker_switch = on;
     }
@@ -2142,6 +2170,7 @@ impl<'a> BatApp<'a> {
             Setting::FasterReturn | Setting::LaterLowGain => self.gain_switch_available,
             Setting::Speaker => self.host_speaker.is_some(),
             Setting::Mono => self.inputs[1].is_some(),
+            Setting::PhoneVolume => self.output_down_db != 0,
             Setting::DrawOnInput => self.draw_option_available(),
             Setting::BacklightOff => self.backlight_option_available(),
             _ => true,

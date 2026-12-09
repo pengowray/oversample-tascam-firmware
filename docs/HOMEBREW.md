@@ -2365,10 +2365,10 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, not installed)
 
-`work/patch90/#PortaX8_0315.203`, SHA-256 `8b5c912a5a39bdf04371f68d628a5358831023c1af8fe6adb7a465066b73ac6e`, with its ELF
+`work/patch90/#PortaX8_0315.203`, SHA-256 `7db686472f9d26d551d56e43c843490ca83474f0f477305895f9442b7db25122`, with its ELF
 beside it. B314 plus four of the five requests in "Requests from use in the field". The packer's checks pass, the host
 tests pass, and `tools/x8prerec_check.py` passes. Nothing here has run on a unit. Header version 32. Patch region free:
-952 bytes. DTCM free: 1,052. ITCM free: 6,104.
+120 bytes. DTCM free: 1,044. ITCM free: 6,104.
 
 | Request | What B315 does |
 |---|---|
@@ -2376,7 +2376,7 @@ tests pass, and `tools/x8prerec_check.py` passes. Nothing here has run on a unit
 | Turn the X8's screen off and on from the phone | Message 0x424E, and status bit 4 |
 | A mono listening option, for one earbud | SETTINGS > Sound > Mono, setting 19 over Bluetooth |
 | Record from 8 s ago | A longer PRE REC on bat takes: see below. 6.2 s for inputs 3 and 4 in float, 8.3 s for some other choices |
-| The Remote code given to the phone with a confirmation on the X8 | Not built: 952 bytes are left, and a confirmation screen needs more |
+| The Remote code given to the phone with a confirmation on the X8 | Not built: 120 bytes are left, and a confirmation screen needs more |
 
 ### Headphone volume
 
@@ -2391,8 +2391,11 @@ which is under 128, so an old value reads as 0 dB. **Limit:** the bat settings a
 been opened on that X8 at least once (their version byte is 0 until then), so on a new install the volume is not kept
 until then.
 
-**To decide:** nothing on the X8 shows this volume or sets it back. With 40 dB down saved, every app is quiet while
-OUTPUT LEVEL reads 0 dB, and with the Remote code off any phone in range can set it, as it can set OUTPUT LEVEL.
+**On the X8.** While the volume is turned down, SETTINGS > Sound shows a panel "Volume turned down by phone" with the
+dB and a switch. Turning the switch off sets the volume back to 0 dB down, and the panel goes. The task copies the dB
+to the app on each pass and takes the app's request to undo (`BatApp::set_output_down_db`,
+`take_output_down_undone`). With the Remote code off any phone in range can set this volume, as it can set OUTPUT
+LEVEL. Outside the bat screens nothing shows it.
 
 ### Screen off and on
 

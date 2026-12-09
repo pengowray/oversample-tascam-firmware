@@ -11,7 +11,7 @@ use super::{
 };
 use crate::layout::{
     PHONE_CLOCK, PHONE_CODE, PHONE_CODE_BASELINE, PHONE_CODE_RIGHT, PHONE_REMOTE, QR_MARGIN, QR_MODULE, QR_TEXT_X,
-    RECORD_GUANO, RECORD_LATER, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, RECORD_RETURN, SOUND_MONO, SOUND_MUTE, SOUND_SPEAKER,
+    RECORD_GUANO, RECORD_LATER, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, RECORD_RETURN, SOUND_MONO, SOUND_MUTE, SOUND_PHONE_VOLUME, SOUND_SPEAKER,
     TESTS_BACKLIGHT, TESTS_CPU_TEST, TESTS_DEBUG, TESTS_DRAW, panel_switch, phone_time, qr_card,
 };
 use crate::palette::*;
@@ -55,6 +55,9 @@ pub(super) const SPEAKER_STATE: [&str; 2] =
 pub(super) const MONO_NAME: &str = "Mono";
 pub(super) const MONO_STATE: [&str; 2] =
     ["Each ear hears its own input in HET, COMB and 1:1", "Both ears hear the two inputs averaged (mono)"];
+/// Shown while a phone has turned the X8's output down. The line starts with the dB, as "12".
+pub(super) const PHONE_VOLUME_NAME: &str = "Volume turned down by phone";
+pub(super) const PHONE_VOLUME_LINE: &str = " dB down in every app. Turn off to undo";
 pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SETTINGS";
 /// The X8 patch's answer to a USB supply under 1.5 A: POWER SOURCE SELECT to BATTERY, in place of
 /// the stock question whose No turns on POWER SAVE MODE (44.1 and 48 kHz only).
@@ -264,6 +267,18 @@ pub(super) fn sound(app: &BatApp, fb: Fb) {
         let selected = app.selected_setting() == Setting::Mono;
         let on = app.mono();
         switch_panel(fb, SOUND_MONO, MONO_NAME, &[state(&MONO_STATE, on)], on, selected);
+    }
+    let db = app.output_down_db().min(99);
+    if db != 0 {
+        // Two digits and the line, without the formatting code.
+        let mut line = [b'0'; 2 + PHONE_VOLUME_LINE.len()];
+        line[0] += db / 10;
+        line[1] += db % 10;
+        line[2..].copy_from_slice(PHONE_VOLUME_LINE.as_bytes());
+        // SAFETY: two ASCII digits and a `str`. A first digit of 0 is left out.
+        let line = unsafe { core::str::from_utf8_unchecked(&line[(db < 10) as usize..]) };
+        let selected = app.selected_setting() == Setting::PhoneVolume;
+        switch_panel(fb, SOUND_PHONE_VOLUME, PHONE_VOLUME_NAME, &[line], true, selected);
     }
 }
 

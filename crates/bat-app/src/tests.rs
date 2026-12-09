@@ -2028,3 +2028,20 @@ fn mono_gives_both_ears_the_same_sound_and_is_saved() {
     assert!(other.load_settings(&saved));
     assert!(other.mono());
 }
+
+#[test]
+fn a_phones_volume_shows_on_the_sound_page_and_its_switch_undoes_it() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    assert!(!app.shows(Setting::PhoneVolume), "nothing to show at full volume");
+    app.set_output_down_db(12);
+    assert!(app.shows(Setting::PhoneVolume));
+    assert_eq!(app.switch_state(Setting::PhoneVolume), Some(true));
+    assert!(!app.take_output_down_undone());
+    // Turning it on changes nothing; off asks the host to undo.
+    app.change_setting(Setting::PhoneVolume, 1);
+    assert!(!app.take_output_down_undone());
+    app.change_setting(Setting::PhoneVolume, -1);
+    assert!(app.take_output_down_undone());
+    assert!(!app.take_output_down_undone(), "asked once");
+}

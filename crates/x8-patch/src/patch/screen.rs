@@ -507,6 +507,11 @@ pub(super) fn update_status(app: &mut BatApp<'static>) {
         super::gain_switch::watch(app, [first, second]);
     }
     super::switches::copy_from_app(app, !PLAYBACK.load(Relaxed) && !app.mix_file());
+    // The phone's volume, for the Sound page, and that page's switch that undoes it.
+    if app.take_output_down_undone() {
+        super::volume::set_down_db(0);
+    }
+    app.set_output_down_db(super::volume::down_db() as u8);
     if super::pauses::REFUSED.swap(false, Relaxed) {
         app.pause_refused();
     }

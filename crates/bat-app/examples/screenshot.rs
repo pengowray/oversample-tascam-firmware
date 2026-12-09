@@ -190,6 +190,10 @@ fn main() {
         Ok("second") => app.set_source(MonitorSource::Second),
         _ => {}
     }
+    // DOWN_DB=12 says a phone has turned the host's output down, for the Sound page.
+    if let Ok(db) = std::env::var("DOWN_DB") {
+        app.set_output_down_db(db.parse().unwrap());
+    }
     // MONO=on turns the Mono switch on, for the Sound page.
     if std::env::var("MONO").is_ok() {
         app.change_setting(bat_app::Setting::Mono, 1);
