@@ -81,6 +81,7 @@ unsafe fn add_guano(file: usize) -> Option<()> {
         utc_offset_minutes,
         location_e6: super::location::for_take(),
         pauses: super::pauses::for_take(),
+        preroll_frames: super::prerec::for_file(),
         xri: take_guano::xri_in_header(header_bytes),
         inputs: Some(super::inputs::input_settings()),
         gain_switching: super::gain_switch::for_take(),

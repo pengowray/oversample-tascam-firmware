@@ -256,6 +256,32 @@ pub const RECORD_RATE: *const u32 = 0x81cb_e678 as *const u32;
 /// words by `FUN_80db63d0`, and the byte holding its lowest slot.
 pub const FILE_MASK: *mut u32 = 0x81cb_e698 as *mut u32;
 pub const FIRST_FILE_SLOT: *mut u8 = 0x81cb_e6a8 as *mut u8;
+/// The stock PRE REC ring (docs/HOMEBREW.md, "A longer PRE REC"). Its two descriptors for set A,
+/// in the recorder's block R = 0x81913a98, for mono tracks and for stereo pairs: + 0 base, + 4
+/// bytes in a slot, + 8 frames in a slot, + 0xC channels.
+pub const PREREC_MONO: usize = 0x8191_3d40;
+pub const PREREC_STEREO: usize = 0x8191_3d60;
+/// `FUN_80db781c()`: arms the ring from those descriptors and the file mask (Thumb address). The
+/// recorder's command table holds it at 0x8172E214, which tools/x8patch.py points at the patch.
+pub const ARM_PREREC: usize = 0x80db_781d;
+/// R + 0x62C: frames a track's file got from the ring. Added to at a take's start and at each
+/// resume after a pause; cleared for the next file.
+pub const PREROLL_FRAMES: usize = 0x8191_40c4;
+/// R + 0x64D: bytes in a sample of set A's files (3 for 24-bit, 4 for float).
+pub const BYTES_PER_SAMPLE: *const u8 = 0x8191_40e5 as *const u8;
+/// What the arming function works out the room left from: a flag (R + 0x4D8) for using the kept
+/// count (R + 0x9F4), else two counts of frames written (R + 0x6E0 less R + 0x4C8); the frames
+/// the files may take in all, and the frames in a second.
+pub const RECORDER_ROOM_KEPT: *const u8 = 0x8191_3f70 as *const u8;
+pub const RECORDER_USED: usize = 0x8191_448c;
+pub const RECORDER_WRITTEN: usize = 0x8191_4178;
+pub const RECORDER_WRITTEN_BASE: usize = 0x8191_3f60;
+pub const ROOM_FRAMES: usize = 0x81cb_e680;
+pub const ROOM_RATE: usize = 0x81cb_e678;
+/// Settings + 0x215: 3 with DUAL REC off. Settings + 0xAE6: the FIELD app's 8 s pre-record mode.
+pub const DUAL_REC: *const u8 = 0x81e8_ca91 as *const u8;
+pub const DUAL_REC_OFF: u8 = 3;
+pub const EXPANDED_PRE_REC: *const u8 = 0x81e8_d362 as *const u8;
 /// Non-zero while a take's files are open (block 0x81cb7a48 + 0x6c2a).
 pub const FILES_OPEN: *const u8 = 0x81cb_e672 as *const u8;
 /// Settings + 0x188: the file format. 6 and above are MP3.

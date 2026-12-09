@@ -254,6 +254,7 @@ pub(super) fn sleep_ms(ms: u32) {
 extern "C" fn dsp_task(_: isize) {
     loop {
         super::pauses::track();
+        super::prerec::track();
         super::gain_switch::follow();
         if !BAT_ACTIVE.load(Acquire) {
             sleep_ms(20);

@@ -50,6 +50,8 @@ mod play_glyph;
 mod playback;
 /// Runs from the cells when a USB supply is weak, instead of POWER SAVE MODE.
 mod power;
+/// A longer PRE REC ring for bat takes.
+mod prerec;
 /// Qt for MCUs image descriptors.
 mod qt;
 /// BAT PLAYBACK's card reader task: lists the WAV files, reads their headers and the file playing.
@@ -172,6 +174,8 @@ pub struct Header {
     merge_gain_hook: Handler,
     /// Replaces the input scan's call to the touch poll.
     touch_poll_hook: Handler,
+    /// Replaces the stock arming function in the recorder's command table.
+    prerec_arm_hook: Handler,
     /// The handle that the logo screen's lower image item gets, and the y positions of its upper and
     /// lower items. tools/x8patch.py reads the lower item's height from the image.
     logo_lower: &'static &'static qt::QtImage,
@@ -190,7 +194,7 @@ pub struct Header {
 #[unsafe(link_section = ".header")]
 pub static X8_PATCH_HEADER: Header = Header {
     magic: *b"BATX",
-    version: 31,
+    version: 32,
     key_hook,
     rec_key_hook,
     touch_hook,
@@ -227,6 +231,7 @@ pub static X8_PATCH_HEADER: Header = Header {
     bluetooth_connect_hook,
     merge_gain_hook,
     touch_poll_hook,
+    prerec_arm_hook: prerec::prerec_arm_hook,
     logo_lower: &logo::LOWER_HANDLE,
     logo_upper_y: logo_pixels::UPPER_Y,
     logo_lower_y: logo_pixels::LOWER_Y,

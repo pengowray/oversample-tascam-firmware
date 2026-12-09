@@ -28,6 +28,8 @@ pub struct Recorder<'a> {
     pub location_e6: Option<(i32, i32, u16)>,
     /// For a take from a bat tile: how many times it was paused, and for how long in all, in ms.
     pub pauses: Option<(u32, u32)>,
+    /// Frames at the start of the file that were recorded before REC was pressed (PRE REC).
+    pub preroll_frames: Option<u32>,
     /// The XRI text the X8 has just written in the file's header (the `bext` chunk's
     /// CodingHistory), which holds each input's settings. Read up to its first NUL.
     pub xri: Option<&'a [u8]>,
@@ -217,6 +219,11 @@ pub fn write_chunk(header: &Header, recorder: &Recorder, out: &mut [u8]) -> Opti
     }
     // The bat patch's own fields, in its namespace after the standard ones. A take with no pauses
     // says so, since that is what tells a reader the audio has no gaps.
+    // As Oversample's `Oversample|Audio|Preroll`: REC was pressed this long after `Timestamp`.
+    if let Some(frames) = recorder.preroll_frames.filter(|_| header.sample_rate != 0) {
+        let ms = frames as u64 * 1000 / header.sample_rate as u64;
+        chunk.field("X8Bat|Preroll", format_args!("{}.{:03}", ms / 1000, ms % 1000));
+    }
     if let Some((count, ms)) = recorder.pauses {
         chunk.field("X8Bat|Pauses", count).field("X8Bat|Paused", format_args!("{}.{:03}", ms / 1000, ms % 1000));
     }
@@ -284,6 +291,7 @@ mod tests {
         utc_offset_minutes: None,
         location_e6: None,
         pauses: None,
+        preroll_frames: None,
         xri: None,
         inputs: None,
         gain_switching: 0,
@@ -361,6 +369,16 @@ mod tests {
         let recorder = Recorder { pauses: Some((2, 34_567)), ..RECORDER };
         let t = text(&header(192_000 * 8, 8, b"2026-11-06", b"19:08:08"), &recorder);
         assert!(t.ends_with("X8Bat|Pauses: 2\nX8Bat|Paused: 34.567\n"), "{t}");
+    }
+
+    #[test]
+    fn the_time_recorded_before_rec_was_pressed() {
+        // 3 times the stock ring at 192 kHz.
+        let recorder = Recorder { preroll_frames: Some(3 * 396_288), pauses: Some((0, 0)), ..RECORDER };
+        let t = text(&header(192_000 * 8 * 10, 8, b"2026-11-06", b"19:08:08"), &recorder);
+        assert!(t.contains("\nX8Bat|Preroll: 6.192\nX8Bat|Pauses: 0\n"), "{t}");
+        let none = Recorder { pauses: Some((0, 0)), ..RECORDER };
+        assert!(!text(&header(192_000 * 8, 8, b"2026-11-06", b"19:08:08"), &none).contains("Preroll"));
     }
 
     /// The XRI text of 260430_0071_3-4.wav, and of its MIX file.
@@ -469,6 +487,7 @@ INPUT GAIN=5:HIGH,6:HIGH;LEVEL=5:70,6:70;AUTO_LEVEL=5:OFF,6:OFF;,";
             utc_offset_minutes: Some(-210),
             location_e6: Some((-36_123_456, -146_000_007, 10_000)),
             pauses: Some((u32::MAX, u32::MAX)),
+            preroll_frames: Some(u32::MAX),
             xri: Some(xri),
             inputs: Some(Inputs { phantom: [1; 4], mic_trim: [0, 0], ..INPUTS }),
             gain_switching: FASTER_RETURN | LATER_LOW_GAIN,
@@ -557,6 +576,7 @@ INPUT GAIN=5:HIGH,6:HIGH;LEVEL=5:70,6:70;AUTO_LEVEL=5:OFF,6:OFF;,";
             utc_offset_minutes: None,
             location_e6: None,
             pauses: None,
+            preroll_frames: None,
             xri: None,
             inputs: None,
             gain_switching: 0,
@@ -596,6 +616,7 @@ INPUT GAIN=5:HIGH,6:HIGH;LEVEL=5:70,6:70;AUTO_LEVEL=5:OFF,6:OFF;,";
             utc_offset_minutes: None,
             location_e6: None,
             pauses: None,
+            preroll_frames: None,
             xri: xri_in_header(&head[..n]),
             inputs: None,
             gain_switching: 0,

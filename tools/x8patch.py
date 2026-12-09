@@ -219,6 +219,11 @@ BUILDS = {
             ("logo: descender of the p", 0x81766F5C, 6 * 7,
              "2feccdbb579fa6448d567c10338fea9add41e39778c893cdd496e8e187d89984"),
         ],
+        "pointers": [
+            # The recorder's command table at 0x8172E1DC holds FUN_80db781c, which arms the PRE REC
+            # ring, in this word and nowhere else: no call or other literal refers to it.
+            ("PRE REC arming", 0x8172E214, 0x80DB781D, "prerec_arm_hook"),
+        ],
         "handles": [
             # The literal that the logo screen's constructor, FUN_81259484, reads the lower
             # image's handle address from. Nothing else reads it.
@@ -253,12 +258,13 @@ HEADER_FIELDS = ["magic", "version", "key_hook", "rec_key_hook", "touch_hook", "
                  "usb_alt_hook", "phantom_off_hook", "usb_reset_hook", "speaker_hook", "output_power_hook",
                  "hold_hook", "stamp_hook", "new_entry_hook", "set_clock_hook", "bluetooth_hook",
                  "bluetooth_gate_hook", "bluetooth_connect_hook", "merge_gain_hook", "touch_poll_hook",
+                 "prerec_arm_hook",
                  "logo_lower",
                  "logo_upper_y", "logo_lower_y", "uart_repairs", "build"]
-HEADER_FORMAT = "<4s52I"
+HEADER_FORMAT = "<4s53I"
 # The packer writes the update file's build number here, for the CPU test to show.
 BUILD_OFFSET = struct.calcsize(HEADER_FORMAT) - 4
-HEADER_VERSION = 31
+HEADER_VERSION = 32
 # The word that the UART fix counts its repairs in (see uart_fix_stub).
 UART_REPAIRS = PATCH_BASE + struct.calcsize(HEADER_FORMAT) - 8
 
@@ -348,6 +354,15 @@ def apply(image, patch, fields, build):
             return f"{name}: the {size} bytes at 0x{address:08x} are not the stock pixels"
 
     stock_pixels = {address: size for _, address, size, _ in build["stock_pixels"]}
+    for name, address, stock, field in build["pointers"]:
+        target = fields[field]
+        if word(address) != stock:
+            return f"{name} at 0x{address:08x} holds 0x{word(address):08x}, expected 0x{stock:08x}"
+        if not (target & 1 and in_patch(target)):
+            return f"{field} = 0x{target:08x} is not a Thumb address inside the patch"
+        put_word(address, target)
+        print(f"{name}: pointer 0x{stock:08x} -> 0x{target:08x}")
+
     for name, address, stock, field in build["handles"]:
         handle = fields[field]
         if word(address) != stock:

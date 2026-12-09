@@ -46,6 +46,7 @@ pub(super) unsafe extern "C" fn open_take_hook(names: usize, b: usize, c: usize,
     super::location::TAKE_STARTED.store(super::state::BLOCKS.load(Relaxed), Relaxed);
     super::location::LOG_DUE.store(bat_take, Relaxed);
     super::pauses::take_started(bat_take);
+    super::prerec::take_started(bat_take);
     super::gain_switch::take_started(bat_take);
     if system_mode() <= 1 && read_byte(stock::FILES_OPEN) == 0 {
         let stale = TAKE_WITHOUT_MIX.swap(false, Relaxed);

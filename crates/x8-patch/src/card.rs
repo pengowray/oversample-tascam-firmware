@@ -328,6 +328,7 @@ mod tests {
                 utc_offset_minutes: None,
                 location_e6: Some((-36_123_456, 146_000_007, 0)),
                 pauses: None,
+                preroll_frames: None,
                 xri: crate::take_guano::xri_in_header(&f[..5548]),
                 inputs: None,
                 gain_switching: 0,

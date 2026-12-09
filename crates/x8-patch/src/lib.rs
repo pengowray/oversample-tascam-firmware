@@ -14,6 +14,7 @@ pub mod link_picture;
 pub mod link_read;
 pub mod phone_stream;
 pub mod power_source;
+pub mod prerec;
 pub mod redraw;
 pub mod rings;
 pub mod take_guano;
