@@ -1,8 +1,22 @@
 # A freeze of the Portacapture X8 while the Bluetooth adapter is in use (stock firmware V2.03)
 
 Written 2026-12-09. This is a reliability fault, not a security one: nobody has to send anything unusual for it to
-happen. The full notes, with every address and test, are in docs/HOMEBREW.md, "The UART transmit interrupt that
+happen. A second fault, which does need an unusual packet, is in
+[SECURITY-packet-reader.md](SECURITY-packet-reader.md). The full notes, with every address and test, are in docs/HOMEBREW.md, "The UART transmit interrupt that
 never stops".
+
+## Who wrote this, and the names used
+
+This comes from a project that patches TASCAM's V2.03 firmware for the Portacapture X8. It is not connected with
+TASCAM. The faults described are in TASCAM's own firmware and were found while writing the patch.
+
+| Name | Meaning |
+|---|---|
+| Stock firmware | TASCAM's own firmware, unchanged |
+| Bat firmware | The project's patched V2.03, which adds a bat detector to the X8. Its builds are numbered B310, B313 and so on. Made at [x8bat.oversample.com](https://x8bat.oversample.com/). |
+| Stock-only file (build 1218) | TASCAM's V2.03 with only the two Bluetooth fixes described in these documents, and no bat detector. Made at the same page. |
+| Phone page | The project's web page that talks to the X8 through the adapter, from Chrome ([remote.oversample.com](https://remote.oversample.com/)) |
+| AK-BT1 | TASCAM's optional Bluetooth adapter, which plugs into the X8 |
 
 ## Summary
 
@@ -95,7 +109,7 @@ nothing. The bat firmware's copy also counts each repair, so the count can be re
 | Emulator, stock handler, the fault's state | still taken after 1,000 interrupts, the send never finishes |
 | Emulator, fixed handler, the same state | 1 interrupt, the send finishes |
 | Emulator, the ordinary states (sending, the last byte sent, a byte received, nothing to do) | the fixed handler does the same as stock |
-| X8 without the fix (bat firmware B306, B308) | froze twice with the phone page in use |
+| X8 without the fix (bat firmware builds B306 and B308) | froze twice with the phone page in use |
 | X8 with the fix (B310), about 6.9 hours of recording under load | no freeze; the repair count went from 0 to 6 |
 
 The repair count shows that the fault's state does occur on the unit, and that the X8 keeps running when the routine

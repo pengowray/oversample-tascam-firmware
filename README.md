@@ -4,7 +4,7 @@ An unofficial firmware patch that adds a bat detector to the TASCAM Portacapture
 on top of TASCAM's own V2.03 firmware: the X8 records 192 kHz WAV files as usual, and the bat screen
 lets you listen to bats live through headphones while it records.
 
-**Make the update file:** [pengowray.github.io/oversample-tascam-firmware](https://pengowray.github.io/oversample-tascam-firmware/)
+**Make the update file:** [x8bat.oversample.com](https://x8bat.oversample.com/)
 patches TASCAM's V2.03 firmware in your browser.
 
 This project is by the author of [Oversample](https://github.com/pengowray/oversample), an app for
@@ -15,13 +15,11 @@ firmware is not included: the patcher changes your own copy of the official upda
 
 Experimental. Earlier builds have run on one X8 (F/W Version 2.03 Build 217, H/W Version 1.00
 Build 010, as GENERAL SETTINGS > SYSTEM > Information shows them). Other hardware versions are
-untested. The current build is B258. The optional AK-BT1 Bluetooth adapter
-has not been tried with the patch. [docs/HOMEBREW.md](docs/HOMEBREW.md) lists what each build changed
+untested. The current build is B312. It works with the optional AK-BT1 Bluetooth
+adapter. [docs/HOMEBREW.md](docs/HOMEBREW.md) lists what each build changed
 and what to check.
 
-Installing TASCAM's official V2.03 update file the same way should put the X8 back to stock: the
-updater checks only the version number, so it accepts the official file over a patched one. This
-has not been tried yet. As with any firmware update, losing power or removing the card during the
+To go back to stock, install TASCAM's official V2.03 update file the same way. TASCAM's firmware updater does not allow downgrading to a lower version number, but firmware files with the same version number are always accepted, regardless of build number. As with any firmware update, losing power or removing the card during the
 update can leave the unit needing repair.
 
 ## What it adds

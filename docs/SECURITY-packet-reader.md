@@ -3,6 +3,19 @@
 Written 2026-12-09. Severity: low. The fault was found by reading the firmware and confirmed in an emulator. The
 packet has not been sent to a real X8.
 
+## Who wrote this, and the names used
+
+This comes from a project that patches TASCAM's V2.03 firmware for the Portacapture X8. It is not connected with
+TASCAM. The faults described are in TASCAM's own firmware and were found while writing the patch.
+
+| Name | Meaning |
+|---|---|
+| Stock firmware | TASCAM's own firmware, unchanged |
+| Bat firmware | The project's patched V2.03, which adds a bat detector to the X8. Its builds are numbered B310, B313 and so on. Made at [x8bat.oversample.com](https://x8bat.oversample.com/). |
+| Stock-only file (build 1218) | TASCAM's V2.03 with only the two Bluetooth fixes described in these documents, and no bat detector. Made at the same page. |
+| Phone page | The project's web page that talks to the X8 through the adapter, from Chrome ([remote.oversample.com](https://remote.oversample.com/)) |
+| AK-BT1 | TASCAM's optional Bluetooth adapter, which plugs into the X8 |
+
 ## Summary
 
 A Portacapture X8 with the AK-BT1 Bluetooth adapter fitted reads packets from any Bluetooth LE device that connects
@@ -47,7 +60,7 @@ In the Unicorn emulator, on the V2.03 code, with the packet handler replaced by 
 
 Not measured: what the real handler does with the repeated packets, and what the X8 does to a take that is being
 recorded when the task loops. The Bluetooth task has priority 3, above the task that draws the screen and reads the
-buttons. In a different freeze of the same task (the UART fault, docs/HOMEBREW.md Step 79) the screen and buttons
+buttons. In a different freeze of the same task (the UART fault, [UART-freeze.md](UART-freeze.md)) the screen and buttons
 stopped and the unit had to be restarted.
 
 ## Who can send it
@@ -100,7 +113,7 @@ frame without such a packet the place never reaches 0x10000, and the `uxth` did 
 
 ## What the bat firmware does about the wider problem
 
-The bat firmware has an optional Remote code (SETTINGS, Phone tab, off by default). With it on, the X8 drops every
+The bat firmware adds an optional Remote code, which the owner sets on the X8 (SETTINGS, Phone tab, off by default) and a phone has to give before the X8 answers it. With it on, the X8 drops every
 packet from a phone that has not given the code, including all of the above. With it off, the bat firmware behaves
 like stock, with these differences:
 
@@ -112,6 +125,8 @@ like stock, with these differences:
 | Record, stop, settings, upload commands | any phone | any phone | only with the code |
 
 ## Other TASCAM products
+
+The UART fault in the second column is the other fault this project found, written up in [UART-freeze.md](UART-freeze.md).
 
 TASCAM lists the AK-BT1 for the Portacapture X8, the Portacapture X6 and the DR-10L Pro. On 2026-12-09 we read the
 current firmware update file of the other two, from TASCAM's download pages. Both files use the X8's byte scrambling
