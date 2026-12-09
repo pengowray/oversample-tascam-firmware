@@ -519,8 +519,9 @@ pub(super) fn update_status(app: &mut BatApp<'static>) {
         app.pause_refused();
     }
     // SAFETY: the stock file mask, read only while the take's files are open.
-    let (times, armed) = super::prerec::shown(!app.mix_file());
+    let (times, armed, limit) = super::prerec::shown(!app.mix_file());
     app.set_prerec_times(times, armed);
+    app.set_prerec_limit(limit);
     let take_mask = (read_byte(stock::FILES_OPEN) != 0).then(|| unsafe { ptr::read_volatile(stock::FILE_MASK) });
     app.set_take_mix_file(take_mask.map(has_master));
     HEAR_MIX.store(!PLAYBACK.load(Relaxed) && app.feed() == Feed::Mix, Relaxed);

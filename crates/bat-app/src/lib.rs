@@ -281,6 +281,16 @@ impl SettingsPage {
     }
 }
 
+/// Why a host would not make its pre-record buffer longer: see [`BatApp::set_prerec_limit`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PreRecLimit {
+    /// The host's DUAL REC is on.
+    DualRec,
+    /// The record sample rate is under 176.4 kHz.
+    SampleRate,
+    Other,
+}
+
 /// Settings that the wheel can change, page by page, top to bottom.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Setting {
@@ -798,6 +808,7 @@ pub struct BatApp<'a> {
     long_prerec: bool,
     prerec_times: u8,
     prerec_armed: bool,
+    prerec_limit: PreRecLimit,
     draw_option_available: bool,
     /// See [`draw_on_input`](Self::draw_on_input).
     draw_on_input: bool,
@@ -1011,6 +1022,7 @@ impl<'a> BatApp<'a> {
             field!((*this).long_prerec).write(true);
             field!((*this).prerec_times).write(0);
             field!((*this).prerec_armed).write(false);
+            field!((*this).prerec_limit).write(PreRecLimit::Other);
             field!((*this).draw_option_available).write(false);
             field!((*this).draw_on_input).write(false);
             field!((*this).backlight_option_available).write(false);
@@ -2036,6 +2048,16 @@ impl<'a> BatApp<'a> {
 
     pub fn prerec_times(&self) -> (u8, bool) {
         (self.prerec_times, self.prerec_armed)
+    }
+
+    /// Why the host would not make its pre-record buffer longer, for the switch's line while
+    /// [`set_prerec_times`](Self::set_prerec_times) gave 1 and not armed.
+    pub fn set_prerec_limit(&mut self, limit: PreRecLimit) {
+        self.prerec_limit = limit;
+    }
+
+    pub fn prerec_limit(&self) -> PreRecLimit {
+        self.prerec_limit
     }
 
     /// Whether the host should make its pre-record buffer longer.

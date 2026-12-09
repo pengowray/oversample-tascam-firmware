@@ -312,6 +312,11 @@ fn main() {
             }
             app.set_debug_available(true);
             app.set_prerec_option_available(std::env::var("X8").is_ok());
+            match std::env::var("PREREC_LIMIT").as_deref() {
+                Ok("dual") => app.set_prerec_limit(bat_app::PreRecLimit::DualRec),
+                Ok("rate") => app.set_prerec_limit(bat_app::PreRecLimit::SampleRate),
+                _ => {}
+            }
             app.set_prerec_times(
                 std::env::var("PREREC_TIMES").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
                 std::env::var("PREREC_ARMED").is_ok(),

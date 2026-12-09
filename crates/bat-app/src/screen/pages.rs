@@ -72,8 +72,12 @@ pub(super) const PREREC_MIX: &str = "PRE REC keeps 2 s while the MIX file is sav
 /// is filling at that length, the second for the length the host would set.
 pub(super) const PREREC_NOW: [&str; 2] = ["PRE REC is keeping the last ", " s"];
 pub(super) const PREREC_WOULD: [&str; 2] = ["PRE REC keeps ", " s with these inputs"];
-/// The host would not make it longer: DUAL REC, a sample rate under 176.4 kHz, or tracks 7 and 8.
-pub(super) const PREREC_NOT: &str = "Not made longer with these recording settings";
+/// The host would not make it longer, by `PreRecLimit`: DUAL REC, the sample rate, anything else.
+pub(super) const PREREC_NOT: [&str; 3] = [
+    "PRE REC keeps 2 s while DUAL REC is on",
+    "PRE REC is longer only at 176.4 or 192 kHz",
+    "Not made longer with these recording settings",
+];
 pub(super) const POWER_NAME: &str = "Run from batteries on weak USB";
 pub(super) const POWER_STATE: [&str; 2] =
     ["A USB supply under 1.5 A can turn on POWER SAVE MODE", "The X8 runs on its batteries, unless they are low"];
@@ -258,7 +262,7 @@ pub(super) fn record(app: &BatApp, fb: Fb) {
         let line = if on && mix_saved {
             PREREC_MIX
         } else if on && times == 1 && !armed {
-            PREREC_NOT
+            PREREC_NOT[app.prerec_limit() as usize]
         } else if on && (1..=4).contains(&times) {
             let [before, after] = if armed { PREREC_NOW } else { PREREC_WOULD };
             let (b, a) = (before.len(), after.len());

@@ -16,6 +16,7 @@
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
+use bat_app::PreRecLimit;
 use x8_patch::file_mask::without_master;
 use x8_patch::prerec::{NORMAL_FRAMES, files, fits, multiple};
 
@@ -34,24 +35,31 @@ static ARMED_TIMES: AtomicU32 = AtomicU32::new(0);
 /// what `set_length` would choose now, leaving out the room on the card; 0 when the file mask or
 /// the sample size is not set yet. `mix_off`: the app's MIX file switch is off, so a take's mask
 /// will not have the MIX file.
-pub(super) fn shown(mix_off: bool) -> (u8, bool) {
+pub(super) fn shown(mix_off: bool) -> (u8, bool, PreRecLimit) {
     let frames = [word(stock::PREREC_MONO + 8), word(stock::PREREC_STEREO + 8)];
     let armed = ARMED_TIMES.load(Relaxed);
     if armed != 0 && frames == [armed * NORMAL_FRAMES; 2] {
-        return (armed as u8, true);
+        return (armed as u8, true, PreRecLimit::Other);
     }
     let bytes = read_byte(stock::BYTES_PER_SAMPLE) as u32;
     let mask = word(stock::FILE_MASK as usize);
     if mask == 0 || !(3..=4).contains(&bytes) {
-        return (0, false);
+        return (0, false, PreRecLimit::Other);
     }
     let ours = LONG_FRAMES.load(Relaxed);
     let layout = frames == [NORMAL_FRAMES; 2] || (ours != 0 && frames == [ours; 2]);
-    if !layout || read_byte(stock::DUAL_REC) != stock::DUAL_REC_OFF || read_byte(stock::EXPANDED_PRE_REC) != 0 {
-        return (1, false);
+    // The stock ring has another length under 176.4 kHz, which the patch leaves alone.
+    if word(stock::RECORD_RATE as usize) < 176_400 {
+        return (1, false, PreRecLimit::SampleRate);
+    }
+    if read_byte(stock::DUAL_REC) != stock::DUAL_REC_OFF {
+        return (1, false, PreRecLimit::DualRec);
+    }
+    if !layout || read_byte(stock::EXPANDED_PRE_REC) != 0 {
+        return (1, false, PreRecLimit::Other);
     }
     let mask = if mix_off { without_master(mask).map_or(mask, |(mask, _)| mask) } else { mask };
-    (multiple(mask, bytes) as u8, false)
+    (multiple(mask, bytes) as u8, false, PreRecLimit::Other)
 }
 
 fn word(at: usize) -> u32 {
