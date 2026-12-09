@@ -54,6 +54,9 @@ pub const RATE_CLASS: *const u8 = 0x0002_a2cb as *const u8;
 /// for the 0 to 10 dB output level setting (settings + 0x253). It falls
 /// towards 0 only while a sample rate change mutes the output.
 pub const OUTPUT_GAIN: *const f32 = 0x0002_9ed8 as *const f32;
+/// The value that gain moves towards (audio state 0x29cac + 0x230), written by `FUN_000168ae`:
+/// 0 while muted, -1.0 in USB mode 3, otherwise -10^(-v/20) for OUTPUT LEVEL v.
+pub const OUTPUT_GAIN_TARGET: *mut f32 = 0x0002_9edc as *mut f32;
 
 /// Message fields (a copy on task 1's stack): +0 category (0 = input),
 /// +4 kind (0 button, 2 wheel, 9 swallowed), +8 button code or count.

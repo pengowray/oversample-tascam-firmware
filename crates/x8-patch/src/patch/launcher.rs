@@ -102,6 +102,7 @@ pub(super) unsafe extern "C" fn power_off_save_hook(a: usize, b: usize, c: usize
         } else {
             (*super::state::BOOT_SETTINGS.0.get()).assume_init()
         };
+        let saved = bat_app::with_phone_volume(saved, super::volume::down_db() as u8);
         if saved[0] != 0 {
             ptr::write_volatile(stock::BAT_SETTINGS, saved);
         }

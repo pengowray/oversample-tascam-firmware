@@ -844,6 +844,8 @@ pub(crate) enum ListenHelp {
     Stereo,
     /// One signal, the same in both ears.
     OneSignal,
+    /// Two signals with the Mono switch on.
+    Averaged,
     /// No input is on, so nothing is heard.
     Nothing,
 }
@@ -856,6 +858,7 @@ impl core::fmt::Display for ListenHelp {
             }
             ListenHelp::Stereo => f.write_str("Stereo in HET, COMB and 1:1. Mono in FD and TE"),
             ListenHelp::OneSignal => f.write_str("Heard in both ears and shown on the waterfall"),
+            ListenHelp::Averaged => f.write_str("The two are averaged (mono) in both ears"),
             ListenHelp::Nothing => f.write_str(NO_INPUT_HEADING),
         }
     }
@@ -869,6 +872,7 @@ fn is_number(short: &str) -> bool {
 pub(crate) fn listen_help(app: &BatApp) -> ListenHelp {
     match (app.feed(), app.inputs(), app.source()) {
         (_, [None, _], _) => ListenHelp::Nothing,
+        (_, [_, Some(_)], MonitorSource::Both) if app.mono() => ListenHelp::Averaged,
         (Feed::Mix, [_, Some(_)], MonitorSource::Both) => ListenHelp::Stereo,
         (Feed::Mix, ..) => ListenHelp::OneSignal,
         (Feed::Inputs, [Some(first), Some(second)], MonitorSource::Both) => match app.input_kind() {

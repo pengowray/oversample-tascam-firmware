@@ -29,7 +29,7 @@ fn switches(app: &BatApp) -> u32 {
 /// The numbers are part of the Bluetooth format, so this test lists them apart from the code.
 #[test]
 fn each_switch_has_its_own_number() {
-    let read: [(u8, fn(&BatApp) -> bool); 17] = [
+    let read: [(u8, fn(&BatApp) -> bool); 18] = [
         (0, |app| app.mix_file()),
         (1, |app| app.guano()),
         (2, |app| app.pause_with_rec()),
@@ -47,13 +47,14 @@ fn each_switch_has_its_own_number() {
         (15, |app| app.is_marked(CallKind::Tone)),
         (16, |app| app.is_marked(CallKind::Audible)),
         (17, |app| app.is_marked(CallKind::Broadband)),
+        (19, |app| app.mono()),
     ];
     let mut storage = vec![0.0f32; 1024];
     let mut app = BatApp::new(FS, &mut storage, buffers());
     offer_all(&mut app);
     let [_, offers] = app.link_settings();
     // Number 8 is reserved, so it is not offered.
-    assert_eq!(u32::from_be_bytes([0, offers[0], offers[1], offers[2]]), ((1 << 19) - 1) & !(1 << 8));
+    assert_eq!(u32::from_be_bytes([0, offers[0], offers[1], offers[2]]), ((1 << 20) - 1) & !(1 << 8));
     for (number, state) in read {
         for on in [true, false, true] {
             let others = switches(&app) & !(1 << number);
@@ -92,7 +93,7 @@ fn the_other_settings_are_set_by_number_and_stay_in_range() {
     // Numbers with no setting. 8 and 36 are reserved: they were the Older COMB switch and its tuning.
     let before = app.link_settings();
     assert_eq!((before[0][1] & 1, before[1][1] & 1, before[0][6]), (0, 0, 0), "8 is off and not offered");
-    for number in [8, 19, 31, 36, 39, 255] {
+    for number in [8, 20, 31, 36, 39, 255] {
         app.set_link_setting(number, 1);
         app.set_link_setting(number, 31);
     }

@@ -1985,3 +1985,46 @@ fn low_gain_shows_beside_its_meter() {
     assert!(mix.iter().all(|&y| (middle - 3..=middle + 8).contains(&(y as i32))), "{mix:?}");
     assert!(!mix.is_empty());
 }
+
+#[test]
+fn phone_volume_is_kept_in_the_saved_bytes_and_an_old_tuning_reads_as_none() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    let name = |short, long| Some(InputName { short, long });
+    app.set_inputs([name("3", "INPUT 3"), name("4", "INPUT 4")]);
+    let saved = app.saved_settings();
+    assert_eq!(saved_phone_volume(&saved), 0);
+    let with = with_phone_volume(saved, 25);
+    assert_eq!(saved_phone_volume(&with), 25);
+    assert!(app.load_settings(&with), "the app still loads bytes with a volume in them");
+    // Byte 7 of a build up to B311: the Older COMB's tuning in kHz.
+    let mut old = saved;
+    old[7] = 45;
+    old[SAVED_BYTES - 1] = !old[..SAVED_BYTES - 1].iter().fold(0u8, |sum, b| sum.wrapping_add(*b));
+    assert_eq!(saved_phone_volume(&old), 0);
+}
+
+#[test]
+fn mono_gives_both_ears_the_same_sound_and_is_saved() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    let name = |short, long| Some(InputName { short, long });
+    app.set_inputs([name("3", "INPUT 3"), name("4", "INPUT 4")]);
+    let first: Vec<f32> = (0..4096).map(|i| (i as f32 * 0.9).sin() * 0.2).collect();
+    let second: Vec<f32> = (0..4096).map(|i| (i as f32 * 1.3).sin() * 0.2).collect();
+    let (mut l, mut r) = (vec![0.0; 4096], vec![0.0; 4096]);
+    app.process(&first, &second, &mut l, &mut r);
+    assert!(app.is_stereo(), "HET with two inputs is stereo by default");
+    app.change_setting(Setting::Mono, 1);
+    assert!(app.mono());
+    // The first block after the change fades from one to the other.
+    app.process(&first, &second, &mut l, &mut r);
+    app.process(&first, &second, &mut l, &mut r);
+    assert!(!app.is_stereo());
+    assert_eq!(l, r);
+    let saved = app.saved_settings();
+    let mut storage = vec![0.0f32; 1024];
+    let mut other = BatApp::new(FS, &mut storage, buffers());
+    assert!(other.load_settings(&saved));
+    assert!(other.mono());
+}

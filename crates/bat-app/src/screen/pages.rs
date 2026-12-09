@@ -11,7 +11,7 @@ use super::{
 };
 use crate::layout::{
     PHONE_CLOCK, PHONE_CODE, PHONE_CODE_BASELINE, PHONE_CODE_RIGHT, PHONE_REMOTE, QR_MARGIN, QR_MODULE, QR_TEXT_X,
-    RECORD_GUANO, RECORD_LATER, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, RECORD_RETURN, SOUND_MUTE, SOUND_SPEAKER,
+    RECORD_GUANO, RECORD_LATER, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, RECORD_RETURN, SOUND_MONO, SOUND_MUTE, SOUND_SPEAKER,
     TESTS_BACKLIGHT, TESTS_CPU_TEST, TESTS_DEBUG, TESTS_DRAW, panel_switch, phone_time, qr_card,
 };
 use crate::palette::*;
@@ -51,6 +51,10 @@ pub(super) const SPEAKER_NAME: &str = "Speaker";
 /// Off, on, and on while the X8's own SPEAKER setting is off, which keeps the speaker silent.
 pub(super) const SPEAKER_STATE: [&str; 2] =
     ["Sound plays through headphones only", "Plays when no headphones are plugged in"];
+/// For listening with one earbud. Off and on.
+pub(super) const MONO_NAME: &str = "Mono";
+pub(super) const MONO_STATE: [&str; 2] =
+    ["Each ear hears its own input in HET, COMB and 1:1", "Both ears hear the two inputs averaged (mono)"];
 pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SETTINGS";
 /// The X8 patch's answer to a USB supply under 1.5 A: POWER SOURCE SELECT to BATTERY, in place of
 /// the stock question whose No turns on POWER SAVE MODE (44.1 and 48 kHz only).
@@ -255,6 +259,11 @@ pub(super) fn sound(app: &BatApp, fb: Fb) {
         let on = app.speaker_switch();
         let line = if on && !host_on { SPEAKER_HOST_OFF } else { state(&SPEAKER_STATE, on) };
         switch_panel(fb, SOUND_SPEAKER, SPEAKER_NAME, &[line], on, selected);
+    }
+    if app.shows(Setting::Mono) {
+        let selected = app.selected_setting() == Setting::Mono;
+        let on = app.mono();
+        switch_panel(fb, SOUND_MONO, MONO_NAME, &[state(&MONO_STATE, on)], on, selected);
     }
 }
 

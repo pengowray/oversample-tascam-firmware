@@ -226,6 +226,8 @@ pub const RECORD_PAUSE: Rectangle = panel(PAGE_TOP + 122, 48);
 /// the Speaker switch. The page has everything about what plays, in the headphones or on the speaker.
 pub const SOUND_MUTE: Rectangle = panel(PAGE_TOP + 134, 48);
 pub const SOUND_SPEAKER: Rectangle = panel(PAGE_TOP + 188, 48);
+/// Last on the Sound page: for listening with one earbud.
+pub const SOUND_MONO: Rectangle = panel(PAGE_TOP + 242, 48);
 /// Last on the page: it matters only with USB plugged in, and keeps 96 and 192 kHz available then.
 pub const RECORD_POWER: Rectangle = panel(PAGE_TOP + 176, 48);
 /// Under it, the two switches about the inputs' high-gain and low-gain paths (the X8 only).
@@ -323,6 +325,7 @@ pub fn switch_panel(setting: Setting) -> Option<Rectangle> {
         Setting::LaterLowGain => RECORD_LATER,
         Setting::MuteWhileRecording => SOUND_MUTE,
         Setting::Speaker => SOUND_SPEAKER,
+        Setting::Mono => SOUND_MONO,
         Setting::PhoneCode => PHONE_CODE,
         Setting::ClockFromRemote => PHONE_CLOCK,
         Setting::DebugInfo => TESTS_DEBUG,

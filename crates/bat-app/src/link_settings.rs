@@ -9,7 +9,7 @@ use crate::{BatApp, CallKind, FD_DIVISIONS, Feed, MIN_BAT_KHZ, MonitorSource, Se
 
 /// The switches, by number: each is a bit of the replies' first 3 bytes. `None` for the two that
 /// are not in [`Setting`], and for number 8, which is reserved: it was the Older COMB switch.
-const SWITCHES: [Option<Setting>; 19] = [
+const SWITCHES: [Option<Setting>; 20] = [
     Some(Setting::MixFile),
     None, // GUANO
     Some(Setting::PauseWithRec),
@@ -29,6 +29,7 @@ const SWITCHES: [Option<Setting>; 19] = [
     Some(Setting::Mark(CallKind::Audible)),
     Some(Setting::Mark(CallKind::Broadband)),
     Some(Setting::PhoneCode),
+    Some(Setting::Mono),
 ];
 const GUANO: usize = 1;
 const PHONE_REMOTE: usize = 7;

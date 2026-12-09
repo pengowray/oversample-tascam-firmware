@@ -51,7 +51,7 @@ pub use remote::{
     ListeningMode, REMOTE_ACCURATE, RecorderCommand, RemoteCommand, RemoteMessage, RemoteResult, TimeMessage,
     remote_check,
 };
-pub use saved::{SAVED_BYTES, saved_cells_on_weak_usb, saved_phone_code};
+pub use saved::{SAVED_BYTES, saved_cells_on_weak_usb, saved_phone_code, saved_phone_volume, with_phone_volume};
 pub use stages::Stage;
 
 /// Screen size in pixels.
@@ -314,6 +314,9 @@ pub enum Setting {
     MuteWhileRecording,
     /// Whether the bat screens may play through the host's speaker: see [`BatApp::speaker_switch`].
     Speaker,
+    /// Whether both ears hear the same sound, for listening with one earbud: see
+    /// [`BatApp::mono`].
+    Mono,
     /// Whether the host runs from its cells when a USB supply is weak, instead of asking about
     /// the supply: see [`BatApp::set_power_option_available`].
     CellsOnWeakUsb,
@@ -329,7 +332,7 @@ pub enum Setting {
 }
 
 impl Setting {
-    pub const ALL: [Setting; 19] = [
+    pub const ALL: [Setting; 20] = [
         Setting::LowestBatCall,
         Setting::ListenTo,
         Setting::AutoLevel,
@@ -340,6 +343,7 @@ impl Setting {
         Setting::PauseWithRec,
         Setting::MuteWhileRecording,
         Setting::Speaker,
+        Setting::Mono,
         Setting::CellsOnWeakUsb,
         Setting::FasterReturn,
         Setting::LaterLowGain,
@@ -360,7 +364,11 @@ impl Setting {
             | Setting::CellsOnWeakUsb
             | Setting::FasterReturn
             | Setting::LaterLowGain => SettingsPage::Record,
-            Setting::ListenTo | Setting::AutoLevel | Setting::MuteWhileRecording | Setting::Speaker => {
+            Setting::ListenTo
+            | Setting::AutoLevel
+            | Setting::MuteWhileRecording
+            | Setting::Speaker
+            | Setting::Mono => {
                 SettingsPage::Sound
             }
             Setting::ClockFromRemote | Setting::PhoneCode => SettingsPage::Phone,
@@ -789,6 +797,8 @@ pub struct BatApp<'a> {
     settings_kept: bool,
     /// See [`speaker_switch`](Self::speaker_switch).
     speaker_switch: bool,
+    /// See [`mono`](Self::mono).
+    mono_switch: bool,
     /// The output's gain for Mute while recording and for 1:1 on a speaker: 1 heard, 0 silent,
     /// between while fading.
     listen_gain: f32,
@@ -984,6 +994,7 @@ impl<'a> BatApp<'a> {
             field!((*this).host_speaker).write(None);
             field!((*this).settings_kept).write(false);
             field!((*this).speaker_switch).write(true);
+            field!((*this).mono_switch).write(false);
             field!((*this).listen_gain).write(1.0);
             field!((*this).modes_skipped).write(false);
             field!((*this).pause_refused_until).write(0);
@@ -1487,6 +1498,7 @@ impl<'a> BatApp<'a> {
             Setting::PauseWithRec => self.pause_with_rec,
             Setting::MuteWhileRecording => self.mute_while_recording,
             Setting::Speaker => self.speaker_switch,
+            Setting::Mono => self.mono_switch,
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb,
             Setting::FasterReturn => self.faster_return,
             Setting::LaterLowGain => self.later_low_gain,
@@ -1509,6 +1521,7 @@ impl<'a> BatApp<'a> {
             Setting::PauseWithRec => self.pause_with_rec = on,
             Setting::MuteWhileRecording => self.set_mute_while_recording(on),
             Setting::Speaker => self.speaker_switch = on,
+            Setting::Mono => self.mono_switch = on,
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb = on,
             Setting::FasterReturn => self.faster_return = on,
             Setting::LaterLowGain => self.later_low_gain = on,
@@ -1899,6 +1912,12 @@ impl<'a> BatApp<'a> {
         self.speaker_switch
     }
 
+    /// The Mono switch: both ears hear the average of the two inputs in every mode, so that one
+    /// earbud hears both. Off, HET, COMB, PITCH and 1:1 give each ear its own input.
+    pub fn mono(&self) -> bool {
+        self.mono_switch
+    }
+
     pub fn set_speaker_switch(&mut self, on: bool) {
         self.speaker_switch = on;
     }
@@ -2122,6 +2141,7 @@ impl<'a> BatApp<'a> {
             Setting::CellsOnWeakUsb => self.power_option_available,
             Setting::FasterReturn | Setting::LaterLowGain => self.gain_switch_available,
             Setting::Speaker => self.host_speaker.is_some(),
+            Setting::Mono => self.inputs[1].is_some(),
             Setting::DrawOnInput => self.draw_option_available(),
             Setting::BacklightOff => self.backlight_option_available(),
             _ => true,
@@ -2659,6 +2679,7 @@ impl<'a> BatApp<'a> {
         (matches!(self.mode, Mode::Het | Mode::Comb | Mode::Pitch | Mode::Thru) || self.playback_slowing() > 1)
             && self.source() == MonitorSource::Both
             && self.inputs[1].is_some()
+            && !self.mono_switch
     }
 
     /// Whether the last chunk gave each ear its own chain.

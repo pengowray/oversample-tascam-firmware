@@ -65,6 +65,8 @@ mod screen;
 mod spare;
 /// The built-in speaker on the bat screens: two hooks, and the stock functions that switch it.
 mod speaker;
+/// Headphone volume from the phone: the stock output gain target, scaled.
+mod volume;
 /// The statics that the audio interrupt, the tasks and the hooks share. Reordering them moves the
 /// stacks and rings relative to each other, and changes the offsets and register use in the generated
 /// code, because LLVM merges the small ones into blocks in the order they are defined here.

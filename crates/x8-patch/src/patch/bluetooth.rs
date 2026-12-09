@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Rel
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
     COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, PICTURE,
-    READ, SCREEN, SET, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, WRONG_CODE, gate, in_wait,
+    READ, SCREEN, SET, LIGHT, VOLUME, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, WRONG_CODE, gate, in_wait,
     is_text_delete, is_unlock, presses_play, strip_deletes,
 };
 use x8_patch::link_picture::{MOST_PACKETS, MOST_PIXELS, PIXELS, pack};
@@ -413,13 +413,14 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
         let reply = match (bytes[3], bytes[1]) {
             (STATUS, GET) => {
                 // Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: a code is needed.
-                // Bit 3: BAT PLAYBACK is open.
+                // Bit 3: BAT PLAYBACK is open. Bit 4: the backlight is fully off.
                 let coded = link_code().is_some();
                 let playback = BAT_ACTIVE.load(Relaxed) && PLAYBACK.load(Relaxed);
                 let flags = detector_open() as u32
                     | ((coded && !UNLOCKED.load(Relaxed)) as u32) << 1
                     | (coded as u32) << 2
-                    | (playback as u32) << 3;
+                    | (playback as u32) << 3
+                    | (super::backlight::dark() as u32) << 4;
                 Some([patch_build() << 16 | flags << 8 | MODE.load(Relaxed), REPORT.load(Relaxed)])
             }
             (COMMAND, SET) => {
@@ -494,6 +495,18 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
                 if x < stock::WIDTH as u32 && y < stock::HEIGHT as u32 {
                     super::keys::touch_from_phone(x, y, words[0] >> 24 != 0);
                 }
+                Some(words)
+            }
+            // The dB the output is turned down by, in every app.
+            (VOLUME, GET | SET) => {
+                if bytes[1] == SET {
+                    super::volume::set_down_db(bytes[4] as u32);
+                }
+                Some([super::volume::down_db() << 24, 0])
+            }
+            // 0: the backlight fully off. 1: back on.
+            (LIGHT, SET) => {
+                super::backlight::set_from_phone(bytes[4] != 0);
                 Some(words)
             }
             (PICTURE, GET) if unlocked_with_code() => {

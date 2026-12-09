@@ -177,6 +177,7 @@ unsafe fn on_message(msg: usize, via: Via) {
         if let Some(on) = bat_app::saved_cells_on_weak_usb(&saved) {
             super::switches::set_cells_on_weak_usb(on);
         }
+        super::volume::set_down_db(bat_app::saved_phone_volume(&saved) as u32);
         super::clock::load_zone();
     }
     count_call();
@@ -184,6 +185,7 @@ unsafe fn on_message(msg: usize, via: Via) {
         follow_app();
         super::speaker::follow();
         super::backlight::follow();
+        super::volume::follow();
     }
     super::bluetooth::pump();
     // SAFETY: the message copy on task 1's stack, 0x14 bytes.

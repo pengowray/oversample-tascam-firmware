@@ -15,7 +15,7 @@
 //! recorder's own screens do not stay dark.
 
 use core::ptr;
-use core::sync::atomic::Ordering::Acquire;
+use core::sync::atomic::{AtomicBool, Ordering::Acquire, Ordering::Relaxed};
 
 use super::state::BAT_ACTIVE;
 use super::{read_byte, stock};
@@ -42,6 +42,35 @@ fn relight() {
     unsafe { set(read_byte(stock::BRIGHTNESS) as u32) };
 }
 
+/// A phone has turned the screen off (docs/BLUETOOTH.md, "0x424E"). It stays off, on any screen
+/// and with any BACKLIGHT setting, until a touch, button or wheel turn on the X8 or the phone
+/// turns it on.
+static DARK_FROM_PHONE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the backlight is fully off.
+pub(super) fn dark() -> bool {
+    read_byte(stock::BACKLIGHT_PWM) == 0
+}
+
+/// Task 1, for a phone's message. Off: what the stock BACKLIGHT timer does when its time runs
+/// out (the dimmed flag, then level 0), so that the stock wake turns the light back up, and then
+/// PWM 0. On: the stock wake.
+pub(super) fn set_from_phone(lit: bool) {
+    DARK_FROM_PHONE.store(!lit, Relaxed);
+    if lit {
+        // SAFETY: the stock function a touch, button or wheel turn calls, from task 1 as they do.
+        let wake: unsafe extern "C" fn() = unsafe { core::mem::transmute(stock::RESTART_INPUT_TIMERS) };
+        unsafe { wake() };
+    } else {
+        // SAFETY: task 1's own flag, written from task 1 as its timer writes it, then the stock
+        // function from a task.
+        unsafe { ptr::write_volatile(stock::BACKLIGHT_DIMMED as *mut u8, 1) };
+        let set: unsafe extern "C" fn(u32) = unsafe { core::mem::transmute(stock::SET_BACKLIGHT_LEVEL) };
+        unsafe { set(0) };
+        write_pwm(0);
+    }
+}
+
 fn dimmed() -> bool {
     read_byte(stock::BACKLIGHT_DIMMED) != 0
 }
@@ -52,8 +81,12 @@ fn dimmed() -> bool {
 pub(super) fn follow() {
     // SAFETY: the BACKLIGHT setting, a halfword in the settings record.
     let timed = unsafe { ptr::read_volatile(stock::BACKLIGHT_TIME) } > 0;
-    let dark = read_byte(stock::BACKLIGHT_PWM) == 0;
-    if BAT_ACTIVE.load(Acquire) && super::switches::on(super::switches::BACKLIGHT_OFF) && timed && dimmed() {
+    let dark = dark();
+    // A wake on the X8 ends the phone's request.
+    let from_phone = DARK_FROM_PHONE.load(Relaxed) && dimmed();
+    DARK_FROM_PHONE.store(from_phone, Relaxed);
+    let switch = BAT_ACTIVE.load(Acquire) && super::switches::on(super::switches::BACKLIGHT_OFF) && timed;
+    if (switch || from_phone) && dimmed() {
         if !dark {
             write_pwm(0);
             if !dimmed() {
@@ -68,7 +101,7 @@ pub(super) fn follow() {
 /// Back to what the stock firmware would show: the stock dim while its timer has the light
 /// dimmed, otherwise the BRIGHTNESS level. From task 1 or the DSP task (a pop-up).
 pub(super) fn restore() {
-    if read_byte(stock::BACKLIGHT_PWM) != 0 {
+    if !dark() || DARK_FROM_PHONE.load(Relaxed) {
         return;
     }
     if dimmed() { write_pwm(stock::PWM_DIM) } else { relight() }
