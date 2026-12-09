@@ -71,8 +71,8 @@
     same way should put the X8 back to stock, since the updater checks only the version, but that has not been
     tried yet. A power cut or a card removed during any update can leave the unit needing repair.</p>
   <p class="note" id="note-fix" hidden><strong>Not yet installed on any X8.</strong> This is an unofficial patch, not
-    made or supported by TASCAM. The same fix has run on one X8 inside bat detector builds B310 and B312: about
-    7 hours of recording with Bluetooth in use, without a freeze. Installing TASCAM's V2.03 file the same way should
+    made or supported by TASCAM. The freeze fix has run on one X8 inside bat detector builds B310 and B312: about
+    7 hours of recording with Bluetooth in use, without a freeze. The packet fix has run only in an emulator. Installing TASCAM's V2.03 file the same way should
     put the X8 back to stock, but that has not been tried yet. A power cut or a card removed during any update can
     leave the unit needing repair.</p>
 
@@ -89,9 +89,10 @@
         <span class="about">TASCAM's V2.03 with BAT DETECTOR and BAT PLAYBACK added. <span id="bat-build"></span>
           <a href="#adds">What it adds</a></span></span></label>
     <label class="kind"><input type="radio" name="kind" value="fix">
-      <span><strong>TASCAM V2.03 with the Bluetooth freeze fix only</strong>
-        <span class="about">No bat detector. One change to TASCAM's firmware: a fix for a freeze that can happen
-          while the AK-BT1 Bluetooth adapter is in use.</span></span></label>
+      <span><strong>TASCAM V2.03 with two Bluetooth fixes only</strong>
+        <span class="about">No bat detector. Two changes to TASCAM's firmware, for use with the AK-BT1 Bluetooth
+          adapter: a fix for a freeze that can happen while Bluetooth is in use, and a fix for a packet from a
+          phone that the X8 would read without end.</span></span></label>
   </fieldset>
 
   <h2>3. Choose TASCAM's file</h2>
@@ -156,6 +157,6 @@
     TASCAM and Portacapture are trademarks of TEAC Corporation; this project is not affiliated with them.
   </footer>
 </main>
-<script src="patcher.js?v=2"></script>
+<script src="patcher.js?v=3"></script>
 </body>
 </html>

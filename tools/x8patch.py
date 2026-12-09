@@ -433,6 +433,25 @@ def uart_fix_stub(handler, counter=None):
     return struct.pack(f"<{len(body)}H", *body)
 
 
+# The fix for the stock packet reader FUN_80d90d58 (docs/HOMEBREW.md, "The packet reader that goes
+# back"). The reader keeps its place in the frame in 16 bits. A payload packet whose length field
+# is too long is still stepped over by that length, so a length near 0xFFFF moves the place back,
+# the packets before it are read again, and the Bluetooth task never leaves the loop. Without the
+# `uxth` the place stays 32 bits wide, goes past the end of the frame, and the loop ends.
+READER_PLACE = {(203, 217): 0x80D90ED8}
+UXTH_R5 = 0xB2AD
+
+
+def apply_reader_fix(image, key):
+    """Put the packet reader fix into a flash image of the build `key`; returns an error message or None."""
+    at = READER_PLACE[key]
+    if struct.unpack_from("<H", image, flash(at))[0] != UXTH_R5:
+        return f"packet reader: 0x{at:08x} is not uxth r5, r5"
+    struct.pack_into("<H", image, flash(at), NOP)
+    print(f"packet reader fix: nop at 0x{at:08x}")
+    return None
+
+
 def apply_uart_fix(image, key, counter=None):
     """Put the UART fix into a flash image of the build `key`; returns an error message or None."""
     handler = UART_HANDLER[key]
@@ -655,7 +674,8 @@ def main(argv):
 
     image = bytearray(image)
     try:
-        error = apply(image, patch, fields, build) or apply_uart_fix(image, (info["version"], info["build"]), UART_REPAIRS)
+        key = (info["version"], info["build"])
+        error = apply(image, patch, fields, build) or apply_uart_fix(image, key, UART_REPAIRS) or apply_reader_fix(image, key)
     except ValueError as e:
         error = str(e)
     if error:

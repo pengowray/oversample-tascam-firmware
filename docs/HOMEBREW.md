@@ -2363,6 +2363,53 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 81 test file: the packet reader that goes back (B313, not installed)
+
+B313 is B312 with one more change to TASCAM's code: 2 bytes in the packet reader. The same Rust build as B312
+(`work/patch88/x8-patch-0313.elf` is a copy of B312's). `work/patch88/#PortaX8_0313.203`, SHA-256
+`4e7cb04965ecfefc8aa9a87cc3bd8a914abc86377266889751cf4750b91851de`. The packer's checks pass and `tools/x8emu_watch.py` gives the
+same counts as for B310. Not run on the unit.
+
+### The packet reader that goes back
+
+`FUN_80d90d58(buffer, length, source)` walks the packets of one decoded frame from the phone. Its place in the frame is `r5`.
+
+1. After each packet the place goes forward by 14, or by 14 plus the length field for a payload packet (class 0xF0, kinds other
+   than 0x50 and 0x51), and is then cut to 16 bits (`uxth r5, r5` at 0x80D90ED8).
+2. A payload packet whose length runs past the end of the frame gets 0xFFAA written into its length field (0x80D90F5E) and is
+   passed to the handler. The place still goes forward by the length that was read.
+3. With a length of 0xFFF2 the sum is 0x10000 more, which in 16 bits is the same place. The reader reads the packet again, now
+   with the length 0xFFAA, and the place goes back by 0x48.
+4. From there the reader finds the earlier packets again, handles them again, reaches the same packet and goes back again,
+   without end. The Bluetooth task has priority 3, so the screen and the buttons would stop as in the UART freeze. A packet
+   in the first 0x48 bytes of a frame does not do it: the place wraps to a value past the end and the loop ends.
+
+Any phone that can connect can send that frame; the stock firmware asks for no code.
+
+**The fix** is a `nop` in place of the `uxth` (`apply_reader_fix` in `tools/x8patch.py`). The place stays 32 bits wide, so after
+such a packet it is past the end of the frame and the loop ends at its own check (`cmp r0, r5; blt` at 0x80D90EE0, with the
+frame's length less 14 in `r0`). The place is used as an index only after that check. For a frame without such a packet the
+place never reaches 0x10000, and the code does the same as before.
+
+**In the emulator** (`tools/x8uartfix.py check`, stock reader and fixed reader on the same frames, with the packet handler
+and memcpy replaced by stubs):
+
+| Frame | Stock | Fixed |
+|---|---|---|
+| Six packets | returns, 6 handled | the same |
+| A payload packet of 4 bytes between two packets | returns, 3 handled | the same |
+| A payload packet too long by 242 bytes, after six packets | returns, 7 handled | the same |
+| A payload packet with length 0xFFF2, alone | returns, handled twice | returns, handled once |
+| A payload packet with length 0xFFF2, after six packets | does not return: 59,701 packets handled in 2,000,000 instructions | returns, 7 handled |
+| A payload packet with length 0xFFFF, after six packets | returns, 7 handled | the same |
+
+Not tried on an X8: sending the frame to a unit without the fix would freeze it.
+
+**The stock firmware with both fixes.** `tools/x8uartfix.py pack <official file> <out> --build 1218` now writes V2.03 with the
+UART fix and this one, and nothing else: 2 more bytes differ than in build 1217. `work/stock-bluetooth-fixes/#PortaX8_1218.203`,
+SHA-256 `9b80cd57bdd7f841bd9dbe3f04ba91d7bee4e0b8981525fa447409fc187dca18`. Not installed on any unit. The patcher page's
+second choice makes this file (it made build 1217 for a few hours on 2026-12-09, never published).
+
 ## Step 80 test file: Older COMB removed (installed 2026-12-09)
 
 B312 is B311 without `Older COMB (3 frequencies)`, which the owner asked to drop (2026-12-09). `work/patch87/#PortaX8_0312.203`,
@@ -2764,9 +2811,9 @@ V2.02 was somewhere else, and a fault in this code would still be there. The tas
 and the code in ITCM, which includes the kernel, has the same length and differs in 672 bytes, as moved addresses would.
 
 **A fault in the stock packet reader, found while reading (not the cause of this freeze).** `FUN_80d90d58` adds a payload packet's
-length to its place in the frame in 16 bits. A payload packet (class 0xF0) with a length of 0xFFF2 would leave the place where it was,
-and the Bluetooth task would read the same packet for ever. The rows of this freeze show the task outside that function. With the
-Remote code on, the patch drops such a packet from a phone that has not given the code.
+length to its place in the frame in 16 bits, so a payload packet (class 0xF0) with a length near 0xFFFF moves the place back and the
+Bluetooth task never leaves the loop. The rows of this freeze show the task outside that function. With the Remote code on, the patch
+drops such a packet from a phone that has not given the code. B313 fixes the reader itself (Step 81).
 
 **An interrupt that comes again and again would look the same.** The adapter has a status pin on GPIO1_IO24 with an interrupt
 (`FUN_80de074a`, interrupt 81), and the UART has its own (interrupt 23). If one of them came without end, no task would run, and

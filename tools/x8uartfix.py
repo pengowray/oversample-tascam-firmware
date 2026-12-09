@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""The fix for the stock UART driver on its own, and its check in an emulator.
+"""The two fixes for the stock Bluetooth code on their own, and their checks in an emulator.
 
     x8uartfix.py check OFFICIAL.203
         Runs the stock UART interrupt handler and the fixed one in Unicorn, on made-up states of
-        the UART and of the driver, and prints what each does. Needs unicorn and capstone.
+        the UART and of the driver, then the stock packet reader and the fixed one on made-up
+        frames, and prints what each does. Needs unicorn and capstone.
 
     x8uartfix.py pack OFFICIAL.203 OUT.203 --build N
-        Writes an update file that is the official firmware with the fix and nothing else.
+        Writes an update file that is the official firmware with the two fixes and nothing else.
 
-The fix itself is in tools/x8patch.py (uart_fix_stub), which also puts it into the bat firmware.
-docs/HOMEBREW.md, "The UART transmit interrupt that never stops", has the fault and the tests.
+The fixes are in tools/x8patch.py (uart_fix_stub, apply_reader_fix), which also puts them into
+the bat firmware. docs/HOMEBREW.md has the faults and the tests: "The UART transmit interrupt that
+never stops" and "The packet reader that goes back".
 """
 
 import argparse
@@ -181,6 +183,82 @@ def check(image, key):
     return 0 if all(results) else 1
 
 
+READER, READER_HANDLER, READER_SEND, COPY = 0x80D90D58, 0x80D91014, 0x80D6C3A0, 0x80D4FCEC
+FRAME = 0x81F00000
+
+
+def read_frame(image, key, frame, fixed):
+    """Run the packet reader on `frame`. Returns (whether it returned, the frame offsets of the
+    packets it handled)."""
+    from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_UNMAPPED, UC_MODE_MCLASS, UC_MODE_THUMB, Uc, UcError
+    from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_SP
+    image = bytearray(image)
+    if fixed:
+        error = x8patch.apply_reader_fix(image, key)
+        if error:
+            raise ValueError(error)
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
+    uc.mem_map(0x80000000, 0x2000000)
+    uc.mem_write(0x80000000, bytes(image[x8fw.APP_OFFSET:]))
+    # The packet handler, the sender and memcpy (which runs from ITCM) return at once.
+    for address in (READER_HANDLER, READER_SEND, COPY):
+        uc.mem_write(address, struct.pack("<H", 0x4770))
+    uc.mem_write(RETURN, struct.pack("<2H", 0xBE00, 0xBE00))
+    handled = []
+    uc.hook_add(UC_HOOK_CODE, lambda u, a, s, d: handled.append(u.reg_read(UC_ARM_REG_R0) - FRAME),
+                begin=READER_HANDLER, end=READER_HANDLER)
+
+    def copy(u, a, s, d):
+        to, source, count = (u.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
+        u.mem_write(to, bytes(u.mem_read(source, count)))
+    uc.hook_add(UC_HOOK_CODE, copy, begin=COPY, end=COPY)
+
+    def unmapped(u, access, address, size, value, d):
+        u.mem_map(address & ~0xFFF, 0x1000)
+        return True
+    uc.hook_add(UC_HOOK_MEM_UNMAPPED, unmapped)
+    # The payload ring: 0x800 bytes that end at the literal the reader compares with.
+    word = lambda at: struct.unpack("<I", uc.mem_read(at, 4))[0]
+    state, ring_end = word((0x80D90E16 + 4 & ~3) + 0x314), word((0x80D90EBC + 4 & ~3) + 0x274)
+    for field in (0xB5C, 0xB60):
+        uc.mem_write(state + field, struct.pack("<I", ring_end - 0x800))
+    uc.mem_write(FRAME, bytes(frame) + bytes(64))
+    uc.reg_write(UC_ARM_REG_R0, FRAME)
+    uc.reg_write(UC_ARM_REG_R1, len(frame))
+    uc.reg_write(UC_ARM_REG_R2, 1)
+    uc.reg_write(UC_ARM_REG_SP, STACK)
+    uc.reg_write(UC_ARM_REG_LR, RETURN | 1)
+    try:
+        uc.emu_start(READER | 1, RETURN, count=2_000_000)
+    except UcError:
+        return False, handled
+    return uc.reg_read(UC_ARM_REG_PC) == RETURN, handled
+
+
+def check_reader(image, key):
+    """The stock packet reader and the fixed one on the same frames."""
+    def packet(kind, length=0, payload=b""):
+        return bytes([0x44, 0x52, kind, 0x41, 0x39, 0, 0, 0, 0, 0, 0, 0, length >> 8, length & 0xFF]) + payload
+    plain = packet(0x10)
+    results = []
+    # (name, frame, whether the stock reader returns)
+    frames = [("six packets", plain * 6, True),
+              ("a payload packet of 4 bytes between two packets", plain + packet(0xF0, 4, b"abcd") + plain, True),
+              ("a payload packet too long by 242 bytes, after six packets", plain * 6 + packet(0xF0, 0x100), True),
+              ("a payload packet with length 0xFFF2, alone", packet(0xF0, 0xFFF2), True),
+              ("a payload packet with length 0xFFF2, after six packets", plain * 6 + packet(0xF0, 0xFFF2), False),
+              ("a payload packet with length 0xFFFF, after six packets", plain * 6 + packet(0xF0, 0xFFFF), True)]
+    for name, frame, stock_returns in frames:
+        (stock_done, stock), (fixed_done, fixed) = read_frame(image, key, frame, False), read_frame(image, key, frame, True)
+        # The fixed reader returns, and handles each packet once and in order. Where the stock
+        # reader is right, the fixed one handles the same packets.
+        ok = fixed_done and fixed == sorted(set(fixed)) and stock_done == stock_returns and (not stock_done or set(stock) == set(fixed))
+        results.append(ok)
+        print(f"{'ok  ' if ok else 'FAIL'} reader, {name}: stock {'returns' if stock_done else 'does not return'} "
+              f"({len(stock)} packets handled), fixed {'returns' if fixed_done else 'does not return'} ({len(fixed)})")
+    return 0 if all(results) else 1
+
+
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -198,9 +276,9 @@ def main(argv):
         print("the base file is not an unmodified official update that the fix is known for")
         return 1
     if args.cmd == "check":
-        return check(image, key)
+        return check(image, key) | check_reader(image, key)
     image = bytearray(image)
-    error = x8patch.apply_uart_fix(image, key)
+    error = x8patch.apply_uart_fix(image, key) or x8patch.apply_reader_fix(image, key)
     if error:
         print(f"refused: {error}")
         return 1
