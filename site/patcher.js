@@ -31,6 +31,8 @@ async function loadPatch(which) {
     if (which === "bat") {
       $("bat-build").textContent = `Build B${manifest.build}.`;
       /* A link to the earlier build, from the page of a build that has not run on an X8. */
+      /* What an untested build adds over the earlier one, for its note. */
+      $("test-adds").textContent = test && latest.adds ? latest.adds : "";
       patches[which].offersEarlier = Boolean(test && latest.earlier);
       if (patches[which].offersEarlier) {
         for (const name of document.querySelectorAll(".earlier-build")) name.textContent = `B${latest.earlier.build}`;

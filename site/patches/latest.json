@@ -1,1 +1,1 @@
-{"build": 315, "folder": "B315", "fix": {"folder": "V203-bluetooth-fixes"}}
+{"build": 316, "folder": "B316", "untested": true, "earlier": {"build": 315, "folder": "B315"}, "fix": {"folder": "V203-bluetooth-fixes"}, "adds": "Over B315 it adds, for the phone page: PITCH's factor, and a lowest volume step that mutes the X8."}
