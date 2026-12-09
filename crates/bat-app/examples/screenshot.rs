@@ -190,6 +190,10 @@ fn main() {
         Ok("second") => app.set_source(MonitorSource::Second),
         _ => {}
     }
+    // MONO=on turns the Mono switch on, for the Sound page.
+    if std::env::var("MONO").is_ok() {
+        app.change_setting(bat_app::Setting::Mono, 1);
+    }
     if let Ok(volume) = std::env::var("AUTO") {
         app.set_auto_volume(match volume.as_str() {
             "on" => AutoVolume::On,
