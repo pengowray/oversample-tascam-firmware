@@ -306,6 +306,10 @@ fn main() {
             app.set_remote_on(std::env::var("REMOTE").as_deref() != Ok("off"));
             app.set_phone_code(*b"493817");
             app.set_phone_code_required(std::env::var("PHONE_CODE").as_deref() == Ok("on"));
+            // ASKED=47: a phone asks for the remote code over the host's link, showing 47.
+            if let Ok(number) = std::env::var("ASKED") {
+                app.set_code_asked(number.parse().unwrap());
+            }
             app.set_debug_available(true);
             app.set_mix_file_available(true);
             app.open_settings_page(match std::env::var("PAGE").as_deref() {

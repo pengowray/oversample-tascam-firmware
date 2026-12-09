@@ -6,7 +6,7 @@ use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::{PrimitiveStyle, Rectangle};
 
 use super::{
-    BIG, BODY, BODY_BOLD, Fb, Fixed, LEFT, RIGHT, SMALL, corner_notice_lines, hline, outline_selected, rounded,
+    BIG, BODY, BODY_BOLD, CENTER, Fb, Fixed, LEFT, RIGHT, SMALL, corner_notice_lines, hline, outline_selected, rounded,
     switch_control, text,
 };
 use crate::layout::{
@@ -125,6 +125,12 @@ pub(super) const GUANO_STATE: [&str; 2] =
 pub(super) const GUANO_HELP: &str = "Bat analysis apps read GUANO. Most audio apps ignore it";
 
 /// Beside the QR code on the Phone page.
+/// While a phone asks for the remote code over the host's link: the button in the QR code's
+/// place, with the phone's number under these lines, and the text beside it.
+pub(super) const CODE_ASK_BUTTON: [&str; 2] = ["Give the code", "to phone"];
+pub(super) const CODE_ASK_HEADING: &str = "Remote code";
+pub(super) const CODE_ASK_HELP: [&str; 3] =
+    ["A phone is asking for it.", "Press only if your phone", "shows the same number"];
 pub(super) const QR_HEADING: &str = "Phone page";
 pub(super) const QR_HELP: [&str; 2] = ["Plays the chimes.", "Scan with the phone"];
 /// In place of the second line while the QR code holds the remote code.
@@ -316,15 +322,33 @@ pub(super) fn phone(app: &BatApp, fb: Fb) {
         switch_panel(fb, PHONE_CLOCK, CLOCK_FROM_REMOTE_NAME, &[line], app.clock_from_remote(), selected);
     }
     let card = qr_card(app.remote_available());
-    // With a remote code in use, the QR code holds it, and the phone page takes it from there.
-    let code = if app.remote_available() { app.remote.code_shown() } else { None };
-    qr_code(fb, card, &qr::rows(code));
     let y = card.top_left.y;
-    text(fb, &BODY_BOLD, QR_HEADING, QR_TEXT_X, y + 14, LEFT, TEXT);
-    text(fb, &SMALL, qr::ADDRESS, QR_TEXT_X, y + 32, LEFT, TEXT);
-    let scan = if code.is_some() { QR_HELP_WITH_CODE } else { QR_HELP[1] };
-    for (line, y) in [QR_HELP[0], scan].iter().zip([y + 50, y + 64]) {
-        text(fb, &SMALL, *line, QR_TEXT_X, y, LEFT, TEXT_MUTED);
+    if app.code_prompt_shown() {
+        // A phone asks for the code over the host's link: a button in the QR code's place, which
+        // nothing else on the page overlaps, so a tap meant for another control cannot press it.
+        let digits = [b'0' + app.code_asked / 10, b'0' + app.code_asked % 10];
+        // SAFETY: two ASCII digits (the number is 10 to 99).
+        let number = unsafe { core::str::from_utf8_unchecked(&digits) };
+        rounded(fb, card, 4, BUTTON);
+        let x = card.center().x;
+        for (line, y) in CODE_ASK_BUTTON.iter().zip([y + 30, y + 48]) {
+            text(fb, &BODY_BOLD, *line, x, y, CENTER, TEXT);
+        }
+        text(fb, &BIG, number, x, y + 86, CENTER, TEXT);
+        text(fb, &BODY_BOLD, CODE_ASK_HEADING, QR_TEXT_X, y + 14, LEFT, TEXT);
+        for (line, y) in CODE_ASK_HELP.iter().zip([y + 32, y + 50, y + 64]) {
+            text(fb, &SMALL, *line, QR_TEXT_X, y, LEFT, TEXT_MUTED);
+        }
+    } else {
+        // With a remote code in use, the QR code holds it, and the phone page takes it from there.
+        let code = if app.remote_available() { app.remote.code_shown() } else { None };
+        qr_code(fb, card, &qr::rows(code));
+        text(fb, &BODY_BOLD, QR_HEADING, QR_TEXT_X, y + 14, LEFT, TEXT);
+        text(fb, &SMALL, qr::ADDRESS, QR_TEXT_X, y + 32, LEFT, TEXT);
+        let scan = if code.is_some() { QR_HELP_WITH_CODE } else { QR_HELP[1] };
+        for (line, y) in [QR_HELP[0], scan].iter().zip([y + 50, y + 64]) {
+            text(fb, &SMALL, *line, QR_TEXT_X, y, LEFT, TEXT_MUTED);
+        }
     }
     test_button(fb, phone_time(app.remote_available()), CHIME_TEST_NAME, &[CHIME_TEST_HELP]);
 }

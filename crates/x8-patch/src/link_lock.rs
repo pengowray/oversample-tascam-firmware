@@ -22,6 +22,15 @@ pub const TOUCH: u8 = 0x4b;
 pub const PICTURE: u8 = 0x4c;
 pub const VOLUME: u8 = 0x4d;
 pub const LIGHT: u8 = 0x4e;
+/// A phone asks for the Remote code, which the X8 gives after a press on its Phone page.
+pub const ASK: u8 = 0x4f;
+/// The answers to it, at offset 6. The number the phone sent is at offset 7.
+pub const ASK_NO_CODE: u8 = 0;
+pub const ASK_NO_BAT_SCREEN: u8 = 1;
+pub const ASK_OTHER_SCREEN: u8 = 2;
+pub const ASK_SHOWN: u8 = 3;
+/// The code's 6 digits follow, at offsets 8 to 13.
+pub const ASK_GIVEN: u8 = 4;
 /// The class of button presses, whose button number is 16 bits, and the PLAY button's number.
 pub const BUTTON_CLASS: u8 = 0x10;
 pub const BUTTON_PLAY: u8 = 0x09;
@@ -53,7 +62,8 @@ pub enum Gate {
 /// Decide for one frame, while `code` is needed. `unlocked` and `last_unlock` (the time in the
 /// last unlock accepted) are the link's state, which an unlock with the right check and a later
 /// time changes. An unlock's result is written at its offset 6 for the reply. While the link is
-/// locked only a status get and an unlock get through, each as a frame's first packet.
+/// locked only a status get, an unlock and a request for the code (which a press on the X8
+/// answers) get through, each as a frame's first packet.
 pub fn gate(code: &[u8; REMOTE_CODE_DIGITS], frame: &mut [u8], unlocked: &mut bool, last_unlock: &mut u32) -> Gate {
     let ours = frame.len() >= PACKET_BYTES && frame[..3] == [b'D', b'R', SETTINGS_CLASS] && frame[4] == NUMBER_HIGH;
     if is_unlock(frame) {
@@ -73,7 +83,7 @@ pub fn gate(code: &[u8; REMOTE_CODE_DIGITS], frame: &mut [u8], unlocked: &mut bo
     }
     if *unlocked {
         Gate::All
-    } else if ours && frame[3] == GET && frame[5] == STATUS {
+    } else if ours && matches!((frame[3], frame[5]), (GET, STATUS) | (SET, ASK)) {
         Gate::First
     } else {
         Gate::Drop
@@ -268,6 +278,28 @@ mod tests {
         status[3] = SET;
         assert_eq!(gate(&CODE, &mut status, &mut unlocked, &mut last), Gate::Drop);
         assert!(!unlocked);
+    }
+
+    #[test]
+    fn a_request_for_the_code_gets_through_a_locked_link_alone() {
+        let (mut unlocked, mut last) = (false, 0);
+        let ask = vec![b'D', b'R', SETTINGS_CLASS, SET, NUMBER_HIGH, ASK, 47, 0, 0, 0, 0, 0, 0, 0];
+        // As a frame's first packet: read, without the button packet after it.
+        let mut frame = ask.clone();
+        frame.extend(button());
+        assert_eq!(gate(&CODE, &mut frame, &mut unlocked, &mut last), Gate::First);
+        // After another packet: the frame is dropped whole.
+        let mut frame = button();
+        frame.extend(ask.clone());
+        assert_eq!(gate(&CODE, &mut frame, &mut unlocked, &mut last), Gate::Drop);
+        // A get of the same number is not a request.
+        let mut get = ask.clone();
+        get[3] = GET;
+        assert_eq!(gate(&CODE, &mut get, &mut unlocked, &mut last), Gate::Drop);
+        // It does not unlock the link, and on an unlocked link it is read like any packet.
+        assert!(!unlocked);
+        unlocked = true;
+        assert_eq!(gate(&CODE, &mut ask.clone(), &mut unlocked, &mut last), Gate::All);
     }
 
     #[test]

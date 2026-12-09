@@ -13,7 +13,7 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Rel
 
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
-    COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, PICTURE,
+    ASK, ASK_GIVEN, ASK_NO_BAT_SCREEN, ASK_NO_CODE, ASK_OTHER_SCREEN, ASK_SHOWN, COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, PICTURE,
     READ, SCREEN, SET, LIGHT, VOLUME, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, WRONG_CODE, gate, in_wait,
     is_text_delete, is_unlock, presses_play, strip_deletes,
 };
@@ -55,6 +55,36 @@ static WRONG_AT: AtomicU32 = AtomicU32::new(0);
 /// `BLOCKS` at the last unlock dropped by the wait. If the audio interrupt stops during the wait,
 /// the count stays inside it for good; the second unlock to arrive at the same count is let through.
 static DROPPED_AT: AtomicU32 = AtomicU32::new(0);
+
+// A phone's request for the Remote code (message 0x424F). `ASKED` is the number the phone sent,
+// which the X8's Phone page shows on its button, or 0; `GIVEN` is the number whose button was
+// pressed, or 0. Each has `BLOCKS` at that moment: a request not repeated for 3 s is forgotten,
+// and a press is good for 5 s, for the phone's next request. Both are cleared when a phone
+// connects, so a press never serves another connection. Written by task 1 (the message) and by
+// the context running the app (the press).
+static ASKED: AtomicU32 = AtomicU32::new(0);
+static ASKED_AT: AtomicU32 = AtomicU32::new(0);
+static GIVEN: AtomicU32 = AtomicU32::new(0);
+static GIVEN_AT: AtomicU32 = AtomicU32::new(0);
+/// Whether the X8's Phone page shows the button for `ASKED`.
+static ASK_ON_SCREEN: AtomicBool = AtomicBool::new(false);
+
+/// Tell the app which phone asks for the code, and take a press of its button (the context
+/// running the app, on each pass while a bat screen is open).
+pub(super) fn code_request(app: &mut BatApp<'static>) {
+    let now = BLOCKS.load(Relaxed);
+    let asked = ASKED.load(Relaxed);
+    let fresh = asked != 0
+        && link_code().is_some()
+        && now.wrapping_sub(ASKED_AT.load(Relaxed)) < 3 * blocks_per_second();
+    app.set_code_asked(if fresh { asked as u8 } else { 0 });
+    ASK_ON_SCREEN.store(app.code_prompt_shown(), Relaxed);
+    let given = app.take_code_given();
+    if given != 0 {
+        GIVEN_AT.store(now, Relaxed);
+        GIVEN.store(given as u32, Relaxed);
+    }
+}
 
 /// Keep the code that locks the link, or None while the Remote code switch is off.
 pub(super) fn set_link_code(code: Option<[u8; 6]>) {
@@ -141,6 +171,8 @@ pub(super) unsafe extern "C" fn bluetooth_gate_hook(buffer: usize, length: usize
 /// each connection starts locked.
 pub(super) unsafe extern "C" fn bluetooth_connect_hook(a: usize, b: usize, c: usize, d: usize) -> usize {
     UNLOCKED.store(false, Relaxed);
+    ASKED.store(0, Relaxed);
+    GIVEN.store(0, Relaxed);
     STREAMS.store(0, Relaxed);
     // SAFETY: the stock function this call went to, with its arguments.
     let connected: super::Handler = unsafe { core::mem::transmute(stock::BLUETOOTH_CONNECTED) };
@@ -508,6 +540,35 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
             (LIGHT, SET) => {
                 super::backlight::set_from_phone(bytes[4] != 0);
                 Some(words)
+            }
+            // A phone asks for the Remote code, with a number from 10 to 99 that the X8's button
+            // shows. The code is sent once, to the request that follows a press of that button.
+            (ASK, SET) if (10..100).contains(&bytes[4]) => {
+                let number = bytes[4];
+                let now = BLOCKS.load(Relaxed);
+                Some(match link_code() {
+                    None => [(ASK_NO_CODE as u32) << 24, 0],
+                    Some([a, b, c, d, e, f])
+                        if GIVEN.load(Relaxed) == number as u32
+                            && now.wrapping_sub(GIVEN_AT.load(Relaxed)) < 5 * blocks_per_second() =>
+                    {
+                        GIVEN.store(0, Relaxed);
+                        ASKED.store(0, Relaxed);
+                        [u32::from_be_bytes([ASK_GIVEN, number, a, b]), u32::from_be_bytes([c, d, e, f])]
+                    }
+                    Some(_) => {
+                        ASKED_AT.store(now, Relaxed);
+                        ASKED.store(number as u32, Relaxed);
+                        let state = if !BAT_ACTIVE.load(Relaxed) {
+                            ASK_NO_BAT_SCREEN
+                        } else if !ASK_ON_SCREEN.load(Relaxed) {
+                            ASK_OTHER_SCREEN
+                        } else {
+                            ASK_SHOWN
+                        };
+                        [u32::from_be_bytes([state, number, 0, 0]), 0]
+                    }
+                })
             }
             (PICTURE, GET) if unlocked_with_code() => {
                 send_picture(words[0] as usize, words[1] >> 16);

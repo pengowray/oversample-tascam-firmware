@@ -804,6 +804,9 @@ pub struct BatApp<'a> {
     speaker_switch: bool,
     /// See [`mono`](Self::mono).
     mono_switch: bool,
+    /// See [`set_code_asked`](Self::set_code_asked).
+    code_asked: u8,
+    code_given: u8,
     /// See [`set_output_down_db`](Self::set_output_down_db).
     output_down_db: u8,
     output_down_undone: bool,
@@ -1003,6 +1006,8 @@ impl<'a> BatApp<'a> {
             field!((*this).settings_kept).write(false);
             field!((*this).speaker_switch).write(true);
             field!((*this).mono_switch).write(false);
+            field!((*this).code_asked).write(0);
+            field!((*this).code_given).write(0);
             field!((*this).output_down_db).write(0);
             field!((*this).output_down_undone).write(false);
             field!((*this).listen_gain).write(1.0);
@@ -1931,6 +1936,28 @@ impl<'a> BatApp<'a> {
         self.mono_switch
     }
 
+    /// The host says that a phone asks for the remote code over the host's link, with the number
+    /// the phone shows (10 to 99), or 0 for no phone. While the settings' Phone page is open it
+    /// shows a button with that number in place of the QR code.
+    pub fn set_code_asked(&mut self, number: u8) {
+        self.code_asked = number;
+    }
+
+    /// Whether that button is on the screen now.
+    pub fn code_prompt_shown(&self) -> bool {
+        self.code_asked != 0
+            && self.screen == Screen::Settings
+            && self.settings_page() == SettingsPage::Phone
+            && self.remote.available
+            && self.remote.code_shown().is_some()
+    }
+
+    /// The number on that button when it was pressed, once, or 0: the host then gives the phone
+    /// with that number the code. Only a touch presses it, not the wheel or a button.
+    pub fn take_code_given(&mut self) -> u8 {
+        core::mem::take(&mut self.code_given)
+    }
+
     /// The host says how many dB a phone has turned its output down, in every app (0 for none).
     /// While it is not 0 the Sound page shows it, on a button that undoes it.
     pub fn set_output_down_db(&mut self, db: u8) {
@@ -2456,6 +2483,10 @@ impl<'a> BatApp<'a> {
                 if self.remote.available && layout::panel_switch_row(layout::PHONE_REMOTE).contains(p) =>
             {
                 self.remote.on = !self.remote.on;
+                return;
+            }
+            SettingsPage::Phone if self.code_prompt_shown() && layout::qr_card(true).contains(p) => {
+                self.code_given = self.code_asked;
                 return;
             }
             SettingsPage::Phone if layout::phone_time(self.remote.available).contains(p) => {
@@ -3295,6 +3326,7 @@ impl<'a> BatApp<'a> {
                 SettingsPage::Phone => {
                     (self.remote.available && layout::panel_switch_row(layout::PHONE_REMOTE).contains(p))
                         || layout::phone_time(self.remote.available).contains(p)
+                        || (self.code_prompt_shown() && layout::qr_card(true).contains(p))
                 }
                 SettingsPage::Tests => self.debug_available && layout::TESTS_CPU_TEST.contains(p),
             };

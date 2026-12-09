@@ -512,6 +512,7 @@ pub(super) fn update_status(app: &mut BatApp<'static>) {
         super::volume::set_down_db(0);
     }
     app.set_output_down_db(super::volume::down_db() as u8);
+    super::bluetooth::code_request(app);
     if super::pauses::REFUSED.swap(false, Relaxed) {
         app.pause_refused();
     }

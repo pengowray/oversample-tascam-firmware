@@ -885,3 +885,57 @@ fn a_link_command_is_carried_out_while_the_mix_is_muted() {
     assert_eq!(app.mode(), crate::Mode::Fd);
     assert_eq!(app.remote_report(), (Some(RemoteResult::ModeSet(crate::Mode::Fd)), 2));
 }
+
+#[test]
+fn a_phone_that_asks_for_the_code_gets_it_after_a_touch_on_the_phone_page() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_remote_available(true);
+    app.set_phone_code(*b"493817");
+    app.set_phone_code_required(true);
+    let button = layout::qr_card(true).center();
+    // On another page, and on the main screen, nothing is shown and a touch gives nothing.
+    app.set_code_asked(47);
+    assert!(!app.code_prompt_shown());
+    app.open_settings_page(SettingsPage::Sound);
+    assert!(!app.code_prompt_shown());
+    app.touch(button.x, button.y);
+    assert_eq!(app.take_code_given(), 0);
+    // On the Phone page the button is shown, and a touch gives the code to that phone, once.
+    app.open_settings_page(SettingsPage::Phone);
+    assert!(app.code_prompt_shown());
+    assert!(app.is_tappable(button.x, button.y));
+    let before = draw(&app);
+    app.touch(button.x, button.y);
+    assert_eq!(app.take_code_given(), 47);
+    assert_eq!(app.take_code_given(), 0);
+    // The Phone time button beside it still opens its screen and gives nothing.
+    let time = layout::phone_time(true).center();
+    assert!(!layout::qr_card(true).contains(time));
+    // No phone asks: the QR code is back and a touch there does nothing.
+    app.set_code_asked(0);
+    assert!(!app.code_prompt_shown());
+    assert_ne!(draw(&app), before);
+    app.touch(button.x, button.y);
+    assert_eq!(app.take_code_given(), 0);
+    // With the Remote code switch off there is no code to give.
+    app.set_code_asked(47);
+    app.set_phone_code_required(false);
+    assert!(!app.code_prompt_shown());
+}
+
+#[test]
+fn the_wheel_and_the_buttons_do_not_give_the_code() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_remote_available(true);
+    app.set_phone_code(*b"493817");
+    app.set_phone_code_required(true);
+    app.open_settings_page(SettingsPage::Phone);
+    app.set_code_asked(47);
+    for setting in Setting::ALL {
+        app.change_setting(setting, 1);
+        app.change_setting(setting, -1);
+    }
+    assert_eq!(app.take_code_given(), 0);
+}
