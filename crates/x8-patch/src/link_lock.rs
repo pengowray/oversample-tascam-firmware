@@ -110,6 +110,23 @@ pub fn strip_deletes(frame: &mut [u8]) -> usize {
     deletes
 }
 
+/// Whether a frame is a file delete in the reader's text form, or may be one. A frame that starts
+/// with `CC` has its first packet as text: the 12 bytes after `DR` as 24 hex digits, which the
+/// stock reader turns into bytes before it reads the frame. The class is digits 2 and 3 and the
+/// command digits 6 and 7. A character there that is not a hex digit counts as a delete, because
+/// the stock reader then keeps part of an earlier value.
+pub fn is_text_delete(frame: &[u8]) -> bool {
+    if frame.len() < 8 || frame[..2] != [b'C', b'C'] {
+        return false;
+    }
+    let digit = |character: u8| (character as char).to_digit(16);
+    let byte = |at: usize| Some((digit(frame[at])? << 4 | digit(frame[at + 1])?) as u8);
+    match (byte(2), byte(6)) {
+        (Some(class), Some(command)) => class == FILE_CLASS && command == FILE_DELETE,
+        _ => true,
+    }
+}
+
 /// Whether a frame starts with an unlock. An unlock's check is 16 bits, so a guess is right 1 time
 /// in 65,536 whatever the code: the caller drops unlocks for a second after a wrong one, which
 /// makes guessing take hours.
@@ -148,6 +165,20 @@ mod tests {
         assert!(in_wait(u32::MAX - 10, 100, 48_000));
         // The audio interrupt is not running, so the count has not moved.
         assert!(!in_wait(1_000, 1_000, 48_000));
+    }
+
+    #[test]
+    fn a_delete_as_text_is_found() {
+        assert!(is_text_delete(b"CC4041400000070100000000"));
+        assert!(is_text_delete(b"CC4042400000070100000000"));
+        assert!(!is_text_delete(b"CC4041100000000000000000"));
+        assert!(!is_text_delete(b"CC1041400000000000000000"));
+        // Not hex digits where the class or the command is.
+        assert!(is_text_delete(b"CCg041400000000000000000"));
+        assert!(is_text_delete(b"CC40414x0000000000000000"));
+        // Not the text form, and too short to hold a command.
+        assert!(!is_text_delete(b"DR4041400000070100000000"));
+        assert!(!is_text_delete(b"CC40414"));
     }
 
     #[test]
