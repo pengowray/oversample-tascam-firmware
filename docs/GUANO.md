@@ -40,6 +40,7 @@ The bat firmware's own fields, after the standard ones, in this order.
 
 | Field | Example | Written | Notes |
 |---|---|---|---|
+| `X8Bat|Preroll` | `6.192` | Takes that got sound from PRE REC (from B315) | Seconds at the start of the file that were recorded before REC was pressed. `Timestamp` is the start of the file, so REC was pressed this long after it. Not in the later files of a take that split. Oversample writes the same thing as `Oversample|Audio|Preroll` |
 | `X8Bat|Pauses` | `0` | Always | How many times the take was paused. 0 means the audio has no gaps |
 | `X8Bat|Paused` | `34.567` | Always | Seconds paused in all |
 | `X8Bat|Input Source` | `3:EXT MIC,4:EXT MIC` | Track files | `INT MIC`, `PLUG IN`, `EXT MIC`, `LINE IN`, `EXT IN` or `USB` |

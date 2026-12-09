@@ -2363,6 +2363,114 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, not installed)
+
+`work/patch90/#PortaX8_0315.203`, SHA-256 `8b5c912a5a39bdf04371f68d628a5358831023c1af8fe6adb7a465066b73ac6e`, with its ELF
+beside it. B314 plus four of the five requests in "Requests from use in the field". The packer's checks pass, the host
+tests pass, and `tools/x8prerec_check.py` passes. Nothing here has run on a unit. Header version 32. Patch region free:
+952 bytes. DTCM free: 1,052. ITCM free: 6,104.
+
+| Request | What B315 does |
+|---|---|
+| Headphone volume from the phone | Message 0x424D: the output turned down by 0 to 40 dB, in every app, kept across power-off (docs/BLUETOOTH.md) |
+| Turn the X8's screen off and on from the phone | Message 0x424E, and status bit 4 |
+| A mono listening option, for one earbud | SETTINGS > Sound > Mono, setting 19 over Bluetooth |
+| Record from 8 s ago | A longer PRE REC on bat takes: see below. 6.2 s for inputs 3 and 4 in float, 8.3 s for some other choices |
+| The Remote code given to the phone with a confirmation on the X8 | Not built: 952 bytes are left, and a confirmation screen needs more |
+
+### Headphone volume
+
+The stock firmware has one target for the output gain (0x29EDC), and the audio routine moves the gain it uses towards
+it. `volume::follow` runs in the patch's audio hook, before the stock routine, and multiplies the target by 10^(-dB/20)
+whenever the target is not the value the patch last wrote. The first version ran in task 1 for each message; the output
+could then move towards full level for up to a message's wait after the stock firmware wrote a new target, such as at
+the end of a mute, so it was moved into the interrupt.
+
+The dB are saved in byte 7 of the bat settings with bit 7 set. That byte held the Older COMB's tuning in kHz up to B311,
+which is under 128, so an old value reads as 0 dB. **Limit:** the bat settings are saved only once a bat screen has
+been opened on that X8 at least once (their version byte is 0 until then), so on a new install the volume is not kept
+until then.
+
+**To decide:** nothing on the X8 shows this volume or sets it back. With 40 dB down saved, every app is quiet while
+OUTPUT LEVEL reads 0 dB, and with the Remote code off any phone in range can set it, as it can set OUTPUT LEVEL.
+
+### Screen off and on
+
+Off sets the stock dimmed flag and level 0, as the stock BACKLIGHT timer does, then writes PWM 0. `backlight::follow`
+keeps it at 0 while the flag is set, on any screen. The stock wake (`FUN_80d7058e`, a touch or a button) clears the
+flag; it relights only when BACKLIGHT is not OFF, and with OFF the patch writes the BRIGHTNESS level itself. A wheel turn
+on a bat screen and a button under HOLD do not wake, as with Backlight off when dimmed.
+
+### Mono
+
+With Mono on, `wants_stereo` is false, so HET, COMB, PITCH and 1:1 run one chain on the average of the two inputs, as FD
+and TE always do. Saved in bit 4 of byte 14.
+
+### A longer PRE REC
+
+Research: "Record from 8 s ago" under "Requests from use in the field", and these corrections from a second reading.
+
+- **The ring's layout is two descriptors in RAM**, 0x81913D40 (mono tracks) and 0x81913D60 (stereo pairs): base, bytes
+  in a slot, frames in a slot, channels. Track N's ring is slot N. Three stock functions read them: the arming function
+  `FUN_80db781c` (which copies them into the audio interrupt's writer state at 0x2A2E0 and builds the writer's track
+  masks from the file mask), the ITCM writers, and `FUN_80dbc458`, which copies the ring into the take's files.
+- **`FUN_80db781c` is reached only through the word at 0x8172E214** in the recorder's command table. It calls nothing.
+- **The stock 8 s mode (settings + 0xAE6) is a whole capture mode** with about 40 read sites: REC, STOP and pause all
+  behave differently with it on. The patch leaves it alone.
+- At 176.4 and 192 kHz the second set of descriptors (DUAL REC) has the same base as the first.
+
+**What B315 does.** `prerec_arm_hook` replaces that table word. With interrupts off it sets the two descriptors' lengths
+for the file mask as it is at that moment, then calls the stock function. The length is the stock 396,288 frames times
+the largest whole number, up to 4, for which the slots up to the highest armed track fit in the stock area of
+19,021,824 bytes (`x8_patch::prerec::multiple`). The bases are not moved.
+
+| Tracks recorded at 192 kHz | Float | 24-bit |
+|---|---|---|
+| Inputs 1 and 2 | 8.256 s | 8.256 s |
+| Inputs 3 and 4 | 6.192 s | 8.256 s |
+| Inputs 5 and 6 | 4.128 s | 4.128 s |
+| Any, with the MIX file | 2.064 s (stock) | 2.064 s (stock) |
+
+Rules:
+
+- Only on a take from BAT DETECTOR, with the stock PRE REC setting on, DUAL REC off and the 8 s mode off. There is no
+  switch for it on the X8: the Record page has no room for one.
+- Only from the stock 176.4 and 192 kHz layout, or from the patch's own. At other rates, and when the stock firmware
+  has rewritten the descriptors, they are left alone.
+- The length is taken down until the card has room for the ring and 3 s more: the stock code takes the ring's frames
+  off the room left without a check.
+- During a take (a pause arms the ring again) nothing is changed. If the mask then has a track whose slot would end
+  after the area, the ring is not armed and the hook returns 1, as the stock function does when it does not arm.
+- The next arming outside BAT DETECTOR writes the stock lengths back.
+
+**8.256 s for inputs 3 and 4 in float** needs the base moved down by two slots, to 0x816DBAD8, which is inside the
+firmware image; only the writer's mask would keep the audio interrupt from writing there. Not built.
+
+**`X8Bat|Preroll`.** The stock count of frames taken from the ring (recorder + 0x62C) goes up again at each resume
+and is cleared at a split. The DSP task copies it once, when it first becomes non-zero in a bat take, with the number
+of files (`prerec::track`); each file's GUANO then gets it once (`prerec::for_file`).
+
+**Checked in the emulator** (`tools/x8prerec_check.py <update file> <ELF>`): the patch's hook and the stock arming
+function, then the stock ITCM writer `FUN_00018bdc` for one ring and 1,000 frames more. For the six track choices above,
+a closed bat screen and two cards with little room: every byte written is inside the area, each armed track's slot is
+full of that track's samples at base + N x slot bytes, and no other slot is written. Then a sequence without resetting
+the descriptors: a pause leaves the length, a pause with the MIX added to the mask does not arm, and arming outside
+BAT DETECTOR gives the stock length.
+
+**Not checked, and to try on the unit:**
+
+1. Does a take from standby start with about 6 s (inputs 3 and 4, float) from before REC? Does `X8Bat|Preroll` say so,
+   and does the sound run on without a gap or a repeat where the ring ends?
+2. The same with REC PAUSE off, where the stock firmware arms the ring while stopped: the mask may still have the MIX
+   then, which gives the stock 2 s.
+3. Does the card keep up at the start of a take (the ring is up to 12.7 MB for two tracks)? Any write error?
+4. A pause and resume with PRE REC on, a take that splits, and MANUAL's own takes afterwards (stock 2 s).
+5. Arming another track during standby: if the ring is not armed again, that track's file starts with sound from the
+   wrong place. Read from the code only that the copy uses the mask of the moment.
+6. Volume: is there any loud moment at an unmute, on opening an app, or with USB audio?
+7. Screen off from the phone on USB power, where the stock firmware writes the brightness again from time to time: does
+   it flash?
+
 ## Step 82 test file: a phone deletes files only with the Remote code (B314, not installed)
 
 The owner asked (2026-12-09) that the bat firmware add no risk over stock, and that file deletion need the Remote code.

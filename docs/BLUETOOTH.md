@@ -413,8 +413,10 @@ Offset 6 is 0 to turn the backlight fully off and 1 to turn it back on. The X8 s
 Status bit 4 says whether the backlight is fully off.
 
 Off does what the stock BACKLIGHT timer does when its time runs out, then writes PWM 0 in place of the stock
-dim (PWM 1). A touch, button or wheel turn on the X8 turns the light back on, as after the stock dim. It
-works on every screen and with every BACKLIGHT setting (`patch/backlight.rs`).
+dim (PWM 1). A touch or a button on the X8 turns the light back on, as after the stock dim. A wheel turn on a bat
+screen and a button while HOLD is on do not, as they do not after the stock dim either. It works on every
+screen and with every BACKLIGHT setting (`patch/backlight.rs`): with BACKLIGHT at OFF the stock wake clears
+the dimmed flag without writing the light, and the patch then writes the BRIGHTNESS level.
 
 ### PLAY from the phone (button 0x09)
 
