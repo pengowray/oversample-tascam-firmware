@@ -15,9 +15,9 @@ firmware is not included: the patcher changes your own copy of the official upda
 
 Experimental. Earlier builds have run on one X8 (F/W Version 2.03 Build 217, H/W Version 1.00
 Build 010, as GENERAL SETTINGS > SYSTEM > Information shows them). Other hardware versions are
-untested. The current build is B312. It works with the optional AK-BT1 Bluetooth
-adapter. B315 is built and has not been installed on any X8 yet; the patcher page makes it with
-`?test` in its address. Over Bluetooth it adds the X8's volume, the X8's screen off and on, and the
+untested. The current build is B315, which has not been installed on any X8 yet. B312 is the last
+build that has, and the patcher page makes it with `?earlier` in its address. Both work with the
+optional AK-BT1 Bluetooth adapter. Over Bluetooth B315 adds the X8's volume, the X8's screen off and on, and the
 Remote code given to the phone by a press on the X8; on the X8 it adds a Mono switch and a PRE REC of
 up to 8 s for BAT DETECTOR's takes. [docs/HOMEBREW.md](docs/HOMEBREW.md) lists what each build changed
 and what to check.

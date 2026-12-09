@@ -7,9 +7,9 @@ const $ = (id) => document.getElementById(id);
    only the Bluetooth freeze fix. Each is loaded when first chosen. */
 const patches = {};
 let kind = "bat";
-/* "?test" in the address asks for the newer bat build that has not run on an X8 yet, when
-   latest.json names one ("test"). Without it the page makes the build that has. */
-const wantsTest = new URLSearchParams(location.search).has("test");
+/* latest.json's "untested" says the bat build has not run on an X8 yet; "earlier" then names the
+   last build that has, which "?earlier" in the address asks for. */
+const wantsEarlier = new URLSearchParams(location.search).has("earlier");
 let lastFile = null;
 /* Counts the files made, so that a result for an earlier choice is dropped. */
 let runs = 0;
@@ -22,16 +22,19 @@ function buildName(which, manifest) {
 async function loadPatch(which) {
   if (!patches[which]) {
     const latest = await (await fetch("patches/latest.json")).json();
-    const test = which === "bat" && wantsTest && latest.test ? latest.test : null;
-    const folder = `patches/${which === "bat" ? (test || latest).folder : latest.fix.folder}/`;
+    const earlier = which === "bat" && wantsEarlier && latest.earlier ? latest.earlier : null;
+    const test = which === "bat" && !earlier && latest.untested === true;
+    const folder = `patches/${which === "bat" ? (earlier || latest).folder : latest.fix.folder}/`;
     const manifest = await (await fetch(folder + "manifest.json")).json();
     const changes = new Uint8Array(await (await fetch(folder + "changes.bin")).arrayBuffer());
-    patches[which] = { manifest, changes, name: buildName(which, manifest), test: test !== null };
+    patches[which] = { manifest, changes, name: buildName(which, manifest), test };
     if (which === "bat") {
       $("bat-build").textContent = `Build B${manifest.build}.`;
-      /* A link to the test build, from the page of the build that has run on an X8. */
-      patches[which].offersTest = Boolean(latest.test && !test);
-      if (patches[which].offersTest) $("test-build").textContent = `B${latest.test.build}`;
+      /* A link to the earlier build, from the page of a build that has not run on an X8. */
+      patches[which].offersEarlier = Boolean(test && latest.earlier);
+      if (patches[which].offersEarlier) {
+        for (const name of document.querySelectorAll(".earlier-build")) name.textContent = `B${latest.earlier.build}`;
+      }
     }
   }
   return patches[which];
@@ -48,8 +51,7 @@ async function choose(which) {
   if (kind !== which) return;
   $("note-bat").hidden = which !== "bat" || chosen.test;
   $("note-test").hidden = which !== "bat" || !chosen.test;
-  if (which !== "bat") $("test-link").hidden = true;
-  else if (patches.bat.offersTest) $("test-link").hidden = false;
+  $("earlier-link").hidden = which !== "bat" || !chosen.offersEarlier;
   for (const item of document.querySelectorAll(".test-only")) item.hidden = which !== "bat" || !chosen.test;
   const { manifest } = chosen;
   $("build").textContent = chosen.name;

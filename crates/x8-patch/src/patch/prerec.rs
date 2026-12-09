@@ -16,6 +16,7 @@
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
+use x8_patch::file_mask::without_master;
 use x8_patch::prerec::{NORMAL_FRAMES, files, fits, multiple};
 
 use super::state::{BAT_ACTIVE, PLAYBACK, SCREEN_APP};
@@ -24,10 +25,33 @@ use super::{Handler, app_byte, read_byte, stock, without_interrupts};
 /// The frames the patch last wrote to the descriptors, or 0 while they are the stock firmware's.
 static LONG_FRAMES: AtomicU32 = AtomicU32::new(0);
 
-/// How many times the stock length the ring is now, or 0 while its length is the stock firmware's.
-pub(super) fn long_times() -> u8 {
+/// How many times the stock length the ring was when it was last armed for a bat take, or 0 when
+/// the last arming was not for one.
+static ARMED_TIMES: AtomicU32 = AtomicU32::new(0);
+
+/// For the Longer PRE REC switch's line (`BatApp::set_prerec_times`): how many times the stock
+/// length the ring is, and whether that is the ring as armed. Without an arming to go by, it is
+/// what `set_length` would choose now, leaving out the room on the card; 0 when the file mask or
+/// the sample size is not set yet. `mix_off`: the app's MIX file switch is off, so a take's mask
+/// will not have the MIX file.
+pub(super) fn shown(mix_off: bool) -> (u8, bool) {
+    let frames = [word(stock::PREREC_MONO + 8), word(stock::PREREC_STEREO + 8)];
+    let armed = ARMED_TIMES.load(Relaxed);
+    if armed != 0 && frames == [armed * NORMAL_FRAMES; 2] {
+        return (armed as u8, true);
+    }
+    let bytes = read_byte(stock::BYTES_PER_SAMPLE) as u32;
+    let mask = word(stock::FILE_MASK as usize);
+    if mask == 0 || !(3..=4).contains(&bytes) {
+        return (0, false);
+    }
     let ours = LONG_FRAMES.load(Relaxed);
-    if ours != 0 && word(stock::PREREC_MONO + 8) == ours { (ours / NORMAL_FRAMES) as u8 } else { 0 }
+    let layout = frames == [NORMAL_FRAMES; 2] || (ours != 0 && frames == [ours; 2]);
+    if !layout || read_byte(stock::DUAL_REC) != stock::DUAL_REC_OFF || read_byte(stock::EXPANDED_PRE_REC) != 0 {
+        return (1, false);
+    }
+    let mask = if mix_off { without_master(mask).map_or(mask, |(mask, _)| mask) } else { mask };
+    (multiple(mask, bytes) as u8, false)
 }
 
 fn word(at: usize) -> u32 {
@@ -67,6 +91,7 @@ fn set_length() -> bool {
         return ours == 0 || fits(mask, bytes, ours);
     }
     if !(ours != 0 || stock_layout) {
+        ARMED_TIMES.store(0, Relaxed);
         return true;
     }
     let wanted = BAT_ACTIVE.load(Relaxed)
@@ -81,6 +106,7 @@ fn set_length() -> bool {
     while times > 1 && room < times * NORMAL_FRAMES + 3 * word(stock::ROOM_RATE) {
         times -= 1;
     }
+    ARMED_TIMES.store(if wanted { times } else { 0 }, Relaxed);
     if times == 1 && ours == 0 {
         return true;
     }

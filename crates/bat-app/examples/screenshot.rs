@@ -312,7 +312,10 @@ fn main() {
             }
             app.set_debug_available(true);
             app.set_prerec_option_available(std::env::var("X8").is_ok());
-            app.set_prerec_times(std::env::var("PREREC_TIMES").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+            app.set_prerec_times(
+                std::env::var("PREREC_TIMES").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+                std::env::var("PREREC_ARMED").is_ok(),
+            );
             if std::env::var("X8").is_ok() {
                 app.set_power_option_available(true);
                 app.set_gain_switch_available(true);

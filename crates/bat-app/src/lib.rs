@@ -797,6 +797,7 @@ pub struct BatApp<'a> {
     prerec_option_available: bool,
     long_prerec: bool,
     prerec_times: u8,
+    prerec_armed: bool,
     draw_option_available: bool,
     /// See [`draw_on_input`](Self::draw_on_input).
     draw_on_input: bool,
@@ -1009,6 +1010,7 @@ impl<'a> BatApp<'a> {
             field!((*this).prerec_option_available).write(false);
             field!((*this).long_prerec).write(true);
             field!((*this).prerec_times).write(0);
+            field!((*this).prerec_armed).write(false);
             field!((*this).draw_option_available).write(false);
             field!((*this).draw_on_input).write(false);
             field!((*this).backlight_option_available).write(false);
@@ -2024,14 +2026,16 @@ impl<'a> BatApp<'a> {
         self.prerec_option_available = available;
     }
 
-    /// How many times its usual 2 s the host's pre-record buffer is right now, or 0 when it is
-    /// not longer or not known. Shown on the switch's line.
-    pub fn set_prerec_times(&mut self, times: u8) {
+    /// How many times its usual 2 s the host's pre-record buffer is, or 0 when the host cannot
+    /// tell. `armed`: the buffer is filling at that length now; otherwise it is the length the
+    /// host would set for the inputs and file format as they are. Shown on the switch's line.
+    pub fn set_prerec_times(&mut self, times: u8, armed: bool) {
         self.prerec_times = times;
+        self.prerec_armed = armed;
     }
 
-    pub fn prerec_times(&self) -> u8 {
-        self.prerec_times
+    pub fn prerec_times(&self) -> (u8, bool) {
+        (self.prerec_times, self.prerec_armed)
     }
 
     /// Whether the host should make its pre-record buffer longer.

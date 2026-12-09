@@ -68,8 +68,12 @@ pub(super) const PREREC_NAME: &str = "Longer PRE REC";
 pub(super) const PREREC_STATE: [&str; 2] = ["PRE REC keeps 2 s, as in TASCAM's own apps", "PRE REC keeps up to 8 s"];
 /// On, and the take gets a MIX file, which leaves no room for a longer buffer.
 pub(super) const PREREC_MIX: &str = "PRE REC keeps 2 s while the MIX file is saved";
-/// While the host's buffer is longer: its length follows, one digit, then " s".
-pub(super) const PREREC_NOW: &str = "PRE REC is keeping the last ";
+/// The buffer's length goes between each pair, as one digit. The first while the host's buffer
+/// is filling at that length, the second for the length the host would set.
+pub(super) const PREREC_NOW: [&str; 2] = ["PRE REC is keeping the last ", " s"];
+pub(super) const PREREC_WOULD: [&str; 2] = ["PRE REC keeps ", " s with these inputs"];
+/// The host would not make it longer: DUAL REC, a sample rate under 176.4 kHz, or tracks 7 and 8.
+pub(super) const PREREC_NOT: &str = "Not made longer with these recording settings";
 pub(super) const POWER_NAME: &str = "Run from batteries on weak USB";
 pub(super) const POWER_STATE: [&str; 2] =
     ["A USB supply under 1.5 A can turn on POWER SAVE MODE", "The X8 runs on its batteries, unless they are low"];
@@ -249,16 +253,20 @@ pub(super) fn record(app: &BatApp, fb: Fb) {
         let selected = app.selected_setting() == Setting::LongPreRec;
         let on = app.long_prerec();
         let mix_saved = app.mix_file_available() && app.mix_file() && app.manual_mix_file();
-        const N: usize = PREREC_NOW.len();
-        let mut now = [b' '; N + 3];
+        let (times, armed) = app.prerec_times();
+        let mut with_length = [0u8; 48];
         let line = if on && mix_saved {
             PREREC_MIX
-        } else if on && (2..=4).contains(&app.prerec_times()) {
-            now[..N].copy_from_slice(PREREC_NOW.as_bytes());
-            now[N] = b'0' + 2 * app.prerec_times();
-            now[N + 2] = b's';
-            // SAFETY: a `str`, then ASCII.
-            unsafe { core::str::from_utf8_unchecked(&now) }
+        } else if on && times == 1 && !armed {
+            PREREC_NOT
+        } else if on && (1..=4).contains(&times) {
+            let [before, after] = if armed { PREREC_NOW } else { PREREC_WOULD };
+            let (b, a) = (before.len(), after.len());
+            with_length[..b].copy_from_slice(before.as_bytes());
+            with_length[b] = b'0' + 2 * times;
+            with_length[b + 1..b + 1 + a].copy_from_slice(after.as_bytes());
+            // SAFETY: two `str`s with an ASCII digit between them.
+            unsafe { core::str::from_utf8_unchecked(&with_length[..b + 1 + a]) }
         } else {
             state(&PREREC_STATE, on)
         };
