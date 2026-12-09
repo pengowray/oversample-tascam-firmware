@@ -312,11 +312,15 @@ fn main() {
             }
             app.set_debug_available(true);
             app.set_prerec_option_available(std::env::var("X8").is_ok());
+            app.set_prerec_times(std::env::var("PREREC_TIMES").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
             if std::env::var("X8").is_ok() {
                 app.set_power_option_available(true);
                 app.set_gain_switch_available(true);
             }
             app.set_mix_file_available(true);
+            if std::env::var("MIX_FILE").as_deref() == Ok("off") {
+                app.change_setting(bat_app::Setting::MixFile, -1);
+            }
             app.open_settings_page(match std::env::var("PAGE").as_deref() {
                 Ok("record") => bat_app::SettingsPage::Record,
                 Ok("sound") => bat_app::SettingsPage::Sound,

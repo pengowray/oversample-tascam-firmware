@@ -796,6 +796,7 @@ pub struct BatApp<'a> {
     /// See [`long_prerec`](Self::long_prerec).
     prerec_option_available: bool,
     long_prerec: bool,
+    prerec_times: u8,
     draw_option_available: bool,
     /// See [`draw_on_input`](Self::draw_on_input).
     draw_on_input: bool,
@@ -1007,6 +1008,7 @@ impl<'a> BatApp<'a> {
             field!((*this).later_low_gain).write(false);
             field!((*this).prerec_option_available).write(false);
             field!((*this).long_prerec).write(true);
+            field!((*this).prerec_times).write(0);
             field!((*this).draw_option_available).write(false);
             field!((*this).draw_on_input).write(false);
             field!((*this).backlight_option_available).write(false);
@@ -2020,6 +2022,16 @@ impl<'a> BatApp<'a> {
     /// page. On by default.
     pub fn set_prerec_option_available(&mut self, available: bool) {
         self.prerec_option_available = available;
+    }
+
+    /// How many times its usual 2 s the host's pre-record buffer is right now, or 0 when it is
+    /// not longer or not known. Shown on the switch's line.
+    pub fn set_prerec_times(&mut self, times: u8) {
+        self.prerec_times = times;
+    }
+
+    pub fn prerec_times(&self) -> u8 {
+        self.prerec_times
     }
 
     /// Whether the host should make its pre-record buffer longer.

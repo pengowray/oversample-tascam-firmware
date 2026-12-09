@@ -2365,10 +2365,10 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, not installed)
 
-`work/patch90/#PortaX8_0315.203`, SHA-256 `ca198f31dc449e875569bbdc4990fa10077818579c6091d40fc1af21252f99ad`, with its ELF
+`work/patch90/#PortaX8_0315.203`, SHA-256 `3fe879863fa904116851a68d2e474cc6a9b4a794943b96a0179616bcef3cd923`, with its ELF
 beside it. B314 plus the five requests in "Requests from use in the field". The packer's checks pass, the host
 tests pass, and `tools/x8prerec_check.py` and `tools/x8ask_check.py` pass. Nothing here has run on a unit. Header version 32. Patch region free:
-5,304 bytes. DTCM free: 1,044. ITCM free: 12,376.
+5,160 bytes. DTCM free: 1,044. ITCM free: 12,376.
 
 | Request | What B315 does |
 |---|---|
@@ -2428,7 +2428,7 @@ sent otherwise" as "nothing is sent if your phone shows another number", which i
 owner's phone. The second reviewer also wanted Done drawn grey while the button shows, which it now is.
 
 SETTINGS > Record > Longer PRE REC (setting 20 over Bluetooth, on by default) turns the longer PRE REC off:
-the buffer is then TASCAM's 2 s. The patcher page makes B315 with `?test` in its address, as it has not run on an X8.
+the buffer is then TASCAM's 2 s. While the ring is longer, the switch's line gives its length ("PRE REC is keeping the last 6 s"), from the length the patch last armed. The patcher page makes B315 with `?test` in its address, as it has not run on an X8.
 
 **Checked:** host tests of the gate (first packet only, not as a get, does not unlock) and of the app (the button
 only on the Phone page with a code in use, a touch gives the number once, the wheel gives nothing); in the emulator

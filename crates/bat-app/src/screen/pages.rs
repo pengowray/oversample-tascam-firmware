@@ -68,6 +68,8 @@ pub(super) const PREREC_NAME: &str = "Longer PRE REC";
 pub(super) const PREREC_STATE: [&str; 2] = ["PRE REC keeps 2 s, as in TASCAM's own apps", "PRE REC keeps up to 8 s"];
 /// On, and the take gets a MIX file, which leaves no room for a longer buffer.
 pub(super) const PREREC_MIX: &str = "PRE REC keeps 2 s while the MIX file is saved";
+/// While the host's buffer is longer: its length follows, one digit, then " s".
+pub(super) const PREREC_NOW: &str = "PRE REC is keeping the last ";
 pub(super) const POWER_NAME: &str = "Run from batteries on weak USB";
 pub(super) const POWER_STATE: [&str; 2] =
     ["A USB supply under 1.5 A can turn on POWER SAVE MODE", "The X8 runs on its batteries, unless they are low"];
@@ -247,7 +249,19 @@ pub(super) fn record(app: &BatApp, fb: Fb) {
         let selected = app.selected_setting() == Setting::LongPreRec;
         let on = app.long_prerec();
         let mix_saved = app.mix_file_available() && app.mix_file() && app.manual_mix_file();
-        let line = if on && mix_saved { PREREC_MIX } else { state(&PREREC_STATE, on) };
+        const N: usize = PREREC_NOW.len();
+        let mut now = [b' '; N + 3];
+        let line = if on && mix_saved {
+            PREREC_MIX
+        } else if on && (2..=4).contains(&app.prerec_times()) {
+            now[..N].copy_from_slice(PREREC_NOW.as_bytes());
+            now[N] = b'0' + 2 * app.prerec_times();
+            now[N + 2] = b's';
+            // SAFETY: a `str`, then ASCII.
+            unsafe { core::str::from_utf8_unchecked(&now) }
+        } else {
+            state(&PREREC_STATE, on)
+        };
         switch_panel(fb, RECORD_PREREC, PREREC_NAME, &[line], on, selected);
     }
     if app.power_option_available() {

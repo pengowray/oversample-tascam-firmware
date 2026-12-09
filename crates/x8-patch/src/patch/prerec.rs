@@ -24,6 +24,12 @@ use super::{Handler, app_byte, read_byte, stock, without_interrupts};
 /// The frames the patch last wrote to the descriptors, or 0 while they are the stock firmware's.
 static LONG_FRAMES: AtomicU32 = AtomicU32::new(0);
 
+/// How many times the stock length the ring is now, or 0 while its length is the stock firmware's.
+pub(super) fn long_times() -> u8 {
+    let ours = LONG_FRAMES.load(Relaxed);
+    if ours != 0 && word(stock::PREREC_MONO + 8) == ours { (ours / NORMAL_FRAMES) as u8 } else { 0 }
+}
+
 fn word(at: usize) -> u32 {
     // SAFETY: words of the stock recorder's block, named in `stock`.
     unsafe { ptr::read_volatile(at as *const u32) }
