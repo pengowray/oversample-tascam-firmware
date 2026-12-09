@@ -317,8 +317,8 @@ pub enum Setting {
     /// Whether both ears hear the same sound, for listening with one earbud: see
     /// [`BatApp::mono`].
     Mono,
-    /// On while a phone has turned the host's output down. Turning it off undoes that: see
-    /// [`BatApp::set_output_down_db`].
+    /// A button shown while a phone has turned the host's output down. Pressing it undoes that:
+    /// see [`BatApp::set_output_down_db`].
     PhoneVolume,
     /// Whether the host runs from its cells when a USB supply is weak, instead of asking about
     /// the supply: see [`BatApp::set_power_option_available`].
@@ -1533,7 +1533,8 @@ impl<'a> BatApp<'a> {
             Setting::MuteWhileRecording => self.set_mute_while_recording(on),
             Setting::Speaker => self.speaker_switch = on,
             Setting::Mono => self.mono_switch = on,
-            Setting::PhoneVolume => self.output_down_undone |= !on,
+            // A button: any press or wheel step undoes the phone's volume.
+            Setting::PhoneVolume => self.output_down_undone = true,
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb = on,
             Setting::FasterReturn => self.faster_return = on,
             Setting::LaterLowGain => self.later_low_gain = on,
@@ -1931,7 +1932,7 @@ impl<'a> BatApp<'a> {
     }
 
     /// The host says how many dB a phone has turned its output down, in every app (0 for none).
-    /// While it is not 0 the Sound page shows it, with a switch that undoes it.
+    /// While it is not 0 the Sound page shows it, on a button that undoes it.
     pub fn set_output_down_db(&mut self, db: u8) {
         self.output_down_db = db;
     }
@@ -1940,8 +1941,8 @@ impl<'a> BatApp<'a> {
         self.output_down_db
     }
 
-    /// Whether that switch has been turned off since the last call: the host then sets its
-    /// output back to full.
+    /// Whether that button has been pressed since the last call: the host then sets its output
+    /// back to full.
     pub fn take_output_down_undone(&mut self) -> bool {
         core::mem::take(&mut self.output_down_undone)
     }
@@ -3363,7 +3364,18 @@ fn build_snapshot(
     let to = event.end_sample + margin;
     // History slots in time order that fall in the window.
     let mut order: [usize; HISTORY] = core::array::from_fn(|i| i);
-    order.sort_unstable_by_key(|&i| centres[i]);
+    // An insertion sort: `sort_unstable_by_key` is 6.5 KB of code in the X8 patch. The slots are
+    // a ring written in time order, so this moves at most HISTORY squared / 4 entries, once for
+    // each marked call.
+    for at in 1..HISTORY {
+        let slot = order[at];
+        let mut to = at;
+        while to > 0 && centres[order[to - 1]] > centres[slot] {
+            order[to] = order[to - 1];
+            to -= 1;
+        }
+        order[to] = slot;
+    }
     let mut slots = [0usize; HISTORY];
     let mut count = 0;
     for &i in &order {

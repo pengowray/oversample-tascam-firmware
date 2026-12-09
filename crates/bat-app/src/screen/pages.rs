@@ -43,7 +43,7 @@ pub(super) const MUTE_STATE: [&str; 2] =
     ["Sound keeps playing during a take", "No sound plays during a take. Uses less CPU"];
 /// Under Auto volume's choices, for Off, On and Bats only.
 pub(super) const AUTO_VOLUME_STATE: [&str; 3] = [
-    "Volume is set by the X8's volume control only",
+    "Volume is set by the X8's volume control",
     "Quiet sounds are raised and loud sounds lowered",
     "Auto volume, and silent between marked sounds",
 ];
@@ -55,9 +55,11 @@ pub(super) const SPEAKER_STATE: [&str; 2] =
 pub(super) const MONO_NAME: &str = "Mono";
 pub(super) const MONO_STATE: [&str; 2] =
     ["Each ear hears its own input in HET, COMB and 1:1", "Both ears hear the two inputs averaged (mono)"];
-/// Shown while a phone has turned the X8's output down. The line starts with the dB, as "12".
-pub(super) const PHONE_VOLUME_NAME: &str = "Volume turned down by phone";
-pub(super) const PHONE_VOLUME_LINE: &str = " dB down in every app. Turn off to undo";
+/// A button shown while a phone has turned the X8's output down. The line ends with the dB, as
+/// "12 dB". A reviewer who saw only the pictures did not know what a switch here would do, or
+/// that its panel would go (2026-12-09), so it is a button named for what it does.
+pub(super) const PHONE_VOLUME_NAME: &str = "Back to full volume";
+pub(super) const PHONE_VOLUME_LINE: &str = "A phone turned the X8's volume down ";
 pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SETTINGS";
 /// The X8 patch's answer to a USB supply under 1.5 A: POWER SOURCE SELECT to BATTERY, in place of
 /// the stock question whose No turns on POWER SAVE MODE (44.1 and 48 kHz only).
@@ -270,15 +272,28 @@ pub(super) fn sound(app: &BatApp, fb: Fb) {
     }
     let db = app.output_down_db().min(99);
     if db != 0 {
-        // Two digits and the line, without the formatting code.
-        let mut line = [b'0'; 2 + PHONE_VOLUME_LINE.len()];
-        line[0] += db / 10;
-        line[1] += db % 10;
-        line[2..].copy_from_slice(PHONE_VOLUME_LINE.as_bytes());
-        // SAFETY: two ASCII digits and a `str`. A first digit of 0 is left out.
-        let line = unsafe { core::str::from_utf8_unchecked(&line[(db < 10) as usize..]) };
-        let selected = app.selected_setting() == Setting::PhoneVolume;
-        switch_panel(fb, SOUND_PHONE_VOLUME, PHONE_VOLUME_NAME, &[line], true, selected);
+        // The line, one or two digits and " dB", without the formatting code.
+        const N: usize = PHONE_VOLUME_LINE.len();
+        let mut line = [b' '; N + 5];
+        line[..N].copy_from_slice(PHONE_VOLUME_LINE.as_bytes());
+        let mut at = N;
+        if db >= 10 {
+            line[at] = b'0' + db / 10;
+            at += 1;
+        }
+        line[at] = b'0' + db % 10;
+        line[at + 2] = b'd';
+        line[at + 3] = b'B';
+        // SAFETY: a `str`, then ASCII.
+        let line = unsafe { core::str::from_utf8_unchecked(&line[..at + 4]) };
+        let button = SOUND_PHONE_VOLUME;
+        rounded(fb, button, 4, BUTTON);
+        if app.selected_setting() == Setting::PhoneVolume {
+            outline_selected(fb, button);
+        }
+        let (x, y) = (button.top_left.x + 10, button.top_left.y);
+        text(fb, &BODY_BOLD, PHONE_VOLUME_NAME, x, y + 19, LEFT, TEXT);
+        text(fb, &SMALL, line, x, y + 37, LEFT, TEXT_MUTED);
     }
 }
 
