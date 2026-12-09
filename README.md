@@ -44,7 +44,19 @@ update can leave the unit needing repair.
   the phone page, and acts only on commands made with it. The phone page is
   [remote.oversample.com](https://remote.oversample.com/#x8); the X8's SETTINGS, Phone tab shows a
   QR code for it. The format is in [docs/PHONE_REMOTE.md](docs/PHONE_REMOTE.md).
-- **Settings** in four tabs: Listen, Record, Phone and Tests, with a CPU test.
+- **Bluetooth remote:** with TASCAM's AK-BT1 adapter fitted, the phone page's X8 Bluetooth tab (Chrome
+  on Android or on a computer) shows bat detections, a waterfall and the X8's screen, and changes
+  BAT DETECTOR's settings. [docs/BLUETOOTH.md](docs/BLUETOOTH.md) has the protocol.
+- **192 kHz over USB:** as a USB audio interface the X8 offers 192 kHz as well as TASCAM's 44.1, 48
+  and 96 kHz, so a phone or computer can record bats from it.
+- **Batteries on a weak USB supply:** plugged into a phone or another USB port that supplies under
+  1.5 A, the X8 runs from its batteries. TASCAM's firmware turns on POWER SAVE MODE there, which
+  rules out 192 kHz and phantom power. A switch in SETTINGS turns this off.
+- **Backlight off when dimmed:** an optional switch that turns the backlight fully off when the X8
+  dims its screen. TASCAM's dimmed screen stays faintly lit.
+- **Bluetooth freeze fix:** a fix for a freeze in TASCAM's firmware that can happen while the AK-BT1
+  is in use ([docs/UART-freeze.md](docs/UART-freeze.md)).
+- **Settings** in five tabs: Sound, Detect, Record, Phone and Tests, with a CPU test.
 
 Screens from the emulator are in [docs/screens/](docs/screens/).
 
