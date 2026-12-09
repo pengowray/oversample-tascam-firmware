@@ -7,6 +7,9 @@ const $ = (id) => document.getElementById(id);
    only the Bluetooth freeze fix. Each is loaded when first chosen. */
 const patches = {};
 let kind = "bat";
+/* "?test" in the address asks for the newer bat build that has not run on an X8 yet, when
+   latest.json names one ("test"). Without it the page makes the build that has. */
+const wantsTest = new URLSearchParams(location.search).has("test");
 let lastFile = null;
 /* Counts the files made, so that a result for an earlier choice is dropped. */
 let runs = 0;
@@ -19,11 +22,19 @@ function buildName(which, manifest) {
 async function loadPatch(which) {
   if (!patches[which]) {
     const latest = await (await fetch("patches/latest.json")).json();
-    const folder = `patches/${which === "bat" ? latest.folder : latest.fix.folder}/`;
+    const test = which === "bat" && wantsTest && latest.test ? latest.test : null;
+    const folder = `patches/${which === "bat" ? (test || latest).folder : latest.fix.folder}/`;
     const manifest = await (await fetch(folder + "manifest.json")).json();
     const changes = new Uint8Array(await (await fetch(folder + "changes.bin")).arrayBuffer());
-    patches[which] = { manifest, changes, name: buildName(which, manifest) };
-    if (which === "bat") $("bat-build").textContent = `Build B${manifest.build}.`;
+    patches[which] = { manifest, changes, name: buildName(which, manifest), test: test !== null };
+    if (which === "bat") {
+      $("bat-build").textContent = `Build B${manifest.build}.`;
+      /* A link to the test build, from the page of the build that has run on an X8. */
+      if (latest.test && !test) {
+        $("test-build").textContent = `B${latest.test.build}`;
+        $("test-link").hidden = false;
+      }
+    }
   }
   return patches[which];
 }
@@ -37,6 +48,8 @@ async function choose(which) {
   $("download").hidden = true;
   const chosen = await loadPatch(which);
   if (kind !== which) return;
+  $("note-bat").hidden = which !== "bat" || chosen.test;
+  $("note-test").hidden = which !== "bat" || !chosen.test;
   const { manifest } = chosen;
   $("build").textContent = chosen.name;
   $("original-name").textContent = `${manifest.original.name} (V2.03 build 217), ${manifest.original.size.toLocaleString()} bytes`;

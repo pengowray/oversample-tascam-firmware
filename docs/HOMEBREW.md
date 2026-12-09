@@ -2365,10 +2365,10 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, not installed)
 
-`work/patch90/#PortaX8_0315.203`, SHA-256 `c30fd4c0be26e740dd755219647fca4d5f63128d1cd2eab3fae60865efe643cf`, with its ELF
+`work/patch90/#PortaX8_0315.203`, SHA-256 `02c20b24a36b9d820707d5d3c9032beddcfa4891afd72c19efaacd83ac0b104e`, with its ELF
 beside it. B314 plus the five requests in "Requests from use in the field". The packer's checks pass, the host
 tests pass, and `tools/x8prerec_check.py` and `tools/x8ask_check.py` pass. Nothing here has run on a unit. Header version 32. Patch region free:
-5,336 bytes. DTCM free: 1,044. ITCM free: 12,376.
+5,384 bytes. DTCM free: 1,044. ITCM free: 12,376.
 
 | Request | What B315 does |
 |---|---|
@@ -2425,7 +2425,10 @@ Decisions, with the advisor's review:
 A reviewer who saw only the first picture read "the same number" as the code and "phone 47" as a phone's name, and
 did not take the grey button for one; the wording and the fill come from that. A second reviewer read "Nothing is
 sent otherwise" as "nothing is sent if your phone shows another number", which is false, and "Phone asks" as the
-owner's phone. The second reviewer also wanted Done drawn grey while the button shows; not done.
+owner's phone. The second reviewer also wanted Done drawn grey while the button shows, which it now is.
+
+SETTINGS > Record > Longer PRE REC (setting 20 over Bluetooth, on by default) turns the longer PRE REC off:
+the buffer is then TASCAM's 2 s. The patcher page makes B315 with `?test` in its address, as it has not run on an X8.
 
 **Checked:** host tests of the gate (first packet only, not as a get, does not unlock) and of the app (the button
 only on the Phone page with a code in use, a touch gives the number once, the wheel gives nothing); in the emulator

@@ -279,6 +279,7 @@ both are refused as unknown.
 | 14 to 17 | Which sounds are marked: bat, tone, audible, broadband | |
 | 18 | Remote code | Reported only. A set does nothing |
 | 19 | Mono (from B315) | On: both ears hear the two inputs averaged |
+| 20 | Longer PRE REC (from B315) | On, the default: PRE REC keeps up to 8 s for BAT DETECTOR's takes. Off: TASCAM's 2 s |
 | 32 | Lowest bat call | 0 to 4: 14, 16, 18, 20, 25 kHz |
 | 33 | Auto volume | 0 Off, 1 On, 2 Bats only |
 | 34 | Listen to | 0 mix in stereo, 1 mix left, 2 mix right, 3 both inputs, 4 the first, 5 the second |

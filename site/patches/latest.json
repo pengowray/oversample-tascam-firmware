@@ -1,1 +1,1 @@
-{"build": 312, "folder": "B312", "fix": {"folder": "V203-bluetooth-fixes"}}
+{"build": 312, "folder": "B312", "test": {"build": 315, "folder": "B315"}, "fix": {"folder": "V203-bluetooth-fixes"}}
