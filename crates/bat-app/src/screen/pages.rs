@@ -127,10 +127,15 @@ pub(super) const GUANO_HELP: &str = "Bat analysis apps read GUANO. Most audio ap
 /// Beside the QR code on the Phone page.
 /// While a phone asks for the remote code over the host's link: the button in the QR code's
 /// place, with the phone's number under these lines, and the text beside it.
-pub(super) const CODE_ASK_BUTTON: [&str; 2] = ["Give the code", "to phone"];
-pub(super) const CODE_ASK_HEADING: &str = "Remote code";
-pub(super) const CODE_ASK_HELP: [&str; 3] =
-    ["A phone is asking for it.", "Press only if your phone", "shows the same number"];
+/// A reviewer who saw only the picture read "the same number" as the code itself, the largest
+/// number on the page, and "phone 47" as a phone's name (2026-12-09): the text names the number,
+/// and the button says the phone shows it.
+pub(super) const CODE_ASK_BUTTON: [&str; 2] = ["Give code to", "phone showing"];
+pub(super) const CODE_ASK_HEADING: &str = "Phone asks for code";
+pub(super) const CODE_ASK_PRESS: &str = "Press only if your phone";
+/// The phone's number follows.
+pub(super) const CODE_ASK_SHOWS: &str = "also shows ";
+pub(super) const CODE_ASK_ELSE: &str = "Nothing is sent otherwise";
 pub(super) const QR_HEADING: &str = "Phone page";
 pub(super) const QR_HELP: [&str; 2] = ["Plays the chimes.", "Scan with the phone"];
 /// In place of the second line while the QR code holds the remote code.
@@ -329,16 +334,18 @@ pub(super) fn phone(app: &BatApp, fb: Fb) {
         let digits = [b'0' + app.code_asked / 10, b'0' + app.code_asked % 10];
         // SAFETY: two ASCII digits (the number is 10 to 99).
         let number = unsafe { core::str::from_utf8_unchecked(&digits) };
-        rounded(fb, card, 4, BUTTON);
+        // Filled like Done: the grey of the panels did not look pressable where the QR code was.
+        rounded(fb, card, 4, ACCENT);
         let x = card.center().x;
-        for (line, y) in CODE_ASK_BUTTON.iter().zip([y + 30, y + 48]) {
+        for (line, y) in CODE_ASK_BUTTON.iter().zip([y + 36, y + 54]) {
             text(fb, &BODY_BOLD, *line, x, y, CENTER, TEXT);
         }
-        text(fb, &BIG, number, x, y + 86, CENTER, TEXT);
+        text(fb, &BIG, number, x, y + 96, CENTER, TEXT);
         text(fb, &BODY_BOLD, CODE_ASK_HEADING, QR_TEXT_X, y + 14, LEFT, TEXT);
-        for (line, y) in CODE_ASK_HELP.iter().zip([y + 32, y + 50, y + 64]) {
-            text(fb, &SMALL, *line, QR_TEXT_X, y, LEFT, TEXT_MUTED);
-        }
+        text(fb, &SMALL, CODE_ASK_PRESS, QR_TEXT_X, y + 32, LEFT, TEXT);
+        let after = text(fb, &SMALL, CODE_ASK_SHOWS, QR_TEXT_X, y + 46, LEFT, TEXT);
+        text(fb, &SMALL, number, after, y + 46, LEFT, TEXT);
+        text(fb, &SMALL, CODE_ASK_ELSE, QR_TEXT_X, y + 64, LEFT, TEXT_MUTED);
     } else {
         // With a remote code in use, the QR code holds it, and the phone page takes it from there.
         let code = if app.remote_available() { app.remote.code_shown() } else { None };

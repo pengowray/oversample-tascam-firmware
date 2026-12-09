@@ -66,8 +66,11 @@ static ASKED: AtomicU32 = AtomicU32::new(0);
 static ASKED_AT: AtomicU32 = AtomicU32::new(0);
 static GIVEN: AtomicU32 = AtomicU32::new(0);
 static GIVEN_AT: AtomicU32 = AtomicU32::new(0);
-/// Whether the X8's Phone page shows the button for `ASKED`.
+/// Whether the X8's Phone page shows the button for `ASKED`, and `BLOCKS` when it appeared. A
+/// press in the first half second is not taken: the button appears without warning, where a
+/// finger may already be on its way to something else.
 static ASK_ON_SCREEN: AtomicBool = AtomicBool::new(false);
+static ASK_SHOWN_AT: AtomicU32 = AtomicU32::new(0);
 
 /// Tell the app which phone asks for the code, and take a press of its button (the context
 /// running the app, on each pass while a bat screen is open).
@@ -78,9 +81,13 @@ pub(super) fn code_request(app: &mut BatApp<'static>) {
         && link_code().is_some()
         && now.wrapping_sub(ASKED_AT.load(Relaxed)) < 3 * blocks_per_second();
     app.set_code_asked(if fresh { asked as u8 } else { 0 });
-    ASK_ON_SCREEN.store(app.code_prompt_shown(), Relaxed);
+    let shown = app.code_prompt_shown();
+    if shown && !ASK_ON_SCREEN.swap(shown, Relaxed) {
+        ASK_SHOWN_AT.store(now, Relaxed);
+    }
+    ASK_ON_SCREEN.store(shown, Relaxed);
     let given = app.take_code_given();
-    if given != 0 {
+    if given != 0 && now.wrapping_sub(ASK_SHOWN_AT.load(Relaxed)) >= blocks_per_second() / 2 {
         GIVEN_AT.store(now, Relaxed);
         GIVEN.store(given as u32, Relaxed);
     }
