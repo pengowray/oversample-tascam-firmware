@@ -185,7 +185,7 @@ The reply has kind 0x20 and:
 | Offset | Bytes | Content |
 |---|---|---|
 | 6 | 2 | Bat firmware build number, such as 298 |
-| 8 | 1 | Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: this X8 needs the remote code. Bit 3 (from B301): BAT PLAYBACK is open |
+| 8 | 1 | Bit 0: BAT DETECTOR is open. Bit 1: the link is locked. Bit 2: this X8 needs the remote code. Bit 3 (from B301): BAT PLAYBACK is open. Bit 4 (from B315): the backlight is fully off |
 | 9 | 1 | Listening mode now: 1 HET, 2 COMB, 3 FD, 4 TE, 5 PITCH, 6 1:1. 0 before BAT DETECTOR has been opened |
 | 10 | 1 | The latest command's result (table below), 0 when there has been none |
 | 11 | 1 | A count of results, which goes up by 1 with each and wraps at 256 |
@@ -276,6 +276,7 @@ both are refused as unknown.
 | 13 | Freeze the screen | |
 | 14 to 17 | Which sounds are marked: bat, tone, audible, broadband | |
 | 18 | Remote code | Reported only. A set does nothing |
+| 19 | Mono (from B315) | On: both ears hear the two inputs averaged |
 | 32 | Lowest bat call | 0 to 4: 14, 16, 18, 20, 25 kHz |
 | 33 | Auto volume | 0 Off, 1 On, 2 Bats only |
 | 34 | Listen to | 0 mix in stereo, 1 mix left, 2 mix right, 3 both inputs, 4 the first, 5 the second |
@@ -389,6 +390,30 @@ packet. `x8_patch::link_picture` has the code and its tests.
 
 The pictures read on 2026-12-07 would be 20,344 bytes in 102 packets (CPU TEST) and 17,199 bytes in 87 packets
 (MANUAL). A noisy waterfall takes up to about 80,000 bytes.
+
+### 0x424D, get and set: headphone volume (from B315)
+
+Offset 6 is the number of dB the X8's output is turned down, 0 to 40. A set with a larger number gives 40.
+The reply to a get or a set has kind 0x20 and the value now in use at offset 6.
+
+The value applies in every app, on top of the stock OUTPUT LEVEL, and to everything the X8 plays: the
+headphones, the speaker and the line output. Recorded files are not changed. The X8 keeps it across
+power-off, in the bat settings, so the X8 does not start at full level with the volume dial left high. It
+needs no code, as the stock OUTPUT LEVEL message (0x0F31) needs none.
+
+How it is done: the stock firmware keeps one target for the output gain (0x29EDC in ITCM), which it writes
+as 0 while muted, -1.0 in USB mode 3 and -10^(-v/20) for OUTPUT LEVEL v. Task 1 multiplies that target by
+10^(-dB/20) whenever the target is not the value the patch last wrote (`patch/volume.rs`). No stock setting
+is changed.
+
+### 0x424E, set: the screen's backlight (from B315)
+
+Offset 6 is 0 to turn the backlight fully off and 1 to turn it back on. The X8 sends the same packet back.
+Status bit 4 says whether the backlight is fully off.
+
+Off does what the stock BACKLIGHT timer does when its time runs out, then writes PWM 0 in place of the stock
+dim (PWM 1). A touch, button or wheel turn on the X8 turns the light back on, as after the stock dim. It
+works on every screen and with every BACKLIGHT setting (`patch/backlight.rs`).
 
 ### PLAY from the phone (button 0x09)
 
