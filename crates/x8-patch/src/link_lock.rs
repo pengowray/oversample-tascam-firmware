@@ -78,6 +78,38 @@ pub fn gate(code: &[u8; REMOTE_CODE_DIGITS], frame: &mut [u8], unlocked: &mut bo
     }
 }
 
+/// TASCAM's file packets, and the command in them that deletes a file.
+pub const FILE_CLASS: u8 = 0x40;
+pub const FILE_DELETE: u8 = 0x40;
+/// Payload packets, whose bytes follow the 14: the length is at offsets 12 and 13. Commands 0x50
+/// and 0x51 have no such bytes (the stock reader `FUN_80d90d58` steps over them as 14).
+pub const PAYLOAD_CLASS: u8 = 0xf0;
+const PAYLOAD_PLAIN: [u8; 2] = [0x50, 0x51];
+
+/// Take the file delete packets out of a frame, and say how many there were. The frame is walked
+/// as the stock reader walks it, so bytes inside a payload are never taken for a packet. A packet
+/// taken out loses its `DR`, which the reader then steps over a byte at a time.
+pub fn strip_deletes(frame: &mut [u8]) -> usize {
+    let (mut at, mut deletes) = (0, 0);
+    while at + PACKET_BYTES <= frame.len() {
+        if frame[at..at + 2] != [b'D', b'R'] {
+            at += 1;
+            continue;
+        }
+        let (class, command) = (frame[at + 2], frame[at + 4]);
+        let mut step = PACKET_BYTES;
+        if class == PAYLOAD_CLASS && !PAYLOAD_PLAIN.contains(&command) {
+            step += u16::from_be_bytes([frame[at + 12], frame[at + 13]]) as usize;
+        } else if class == FILE_CLASS && command == FILE_DELETE {
+            frame[at] = 0;
+            frame[at + 1] = 0;
+            deletes += 1;
+        }
+        at += step;
+    }
+    deletes
+}
+
 /// Whether a frame starts with an unlock. An unlock's check is 16 bits, so a guess is right 1 time
 /// in 65,536 whatever the code: the caller drops unlocks for a second after a wrong one, which
 /// makes guessing take hours.
@@ -116,6 +148,37 @@ mod tests {
         assert!(in_wait(u32::MAX - 10, 100, 48_000));
         // The audio interrupt is not running, so the count has not moved.
         assert!(!in_wait(1_000, 1_000, 48_000));
+    }
+
+    #[test]
+    fn file_deletes_are_taken_out_and_nothing_else() {
+        let packet = |class: u8, command: u8, length: u16| {
+            let [high, low] = length.to_be_bytes();
+            [b'D', b'R', class, SET, command, 0, 0, 7, 1, 0, 0, 0, high, low]
+        };
+        let delete = packet(FILE_CLASS, FILE_DELETE, 0);
+        let list = packet(FILE_CLASS, 0x10, 0);
+        // A delete between two other packets: only it loses its DR.
+        let mut frame = [list, delete, list].concat();
+        assert_eq!(strip_deletes(&mut frame), 1);
+        assert_eq!(frame, [list.to_vec(), [&[0, 0][..], &delete[2..]].concat(), list.to_vec()].concat());
+        // Bytes that look like a delete inside a payload stay as they are, and a delete after
+        // the payload is found.
+        let mut frame = [&packet(PAYLOAD_CLASS, 0x39, 14)[..], &delete, &delete].concat();
+        assert_eq!(strip_deletes(&mut frame), 1);
+        assert_eq!(frame[14..28], delete);
+        assert_eq!(frame[28..30], [0, 0]);
+        // After junk, and cut short.
+        let mut frame = [&[1, b'D', 9][..], &delete].concat();
+        assert_eq!(strip_deletes(&mut frame), 1);
+        let mut frame = delete[..13].to_vec();
+        assert_eq!(strip_deletes(&mut frame), 0);
+        // A payload length that runs past the frame's end.
+        let mut frame = [&packet(PAYLOAD_CLASS, 0x39, 0xfff2)[..], &delete].concat();
+        assert_eq!(strip_deletes(&mut frame), 0);
+        // Payload commands 0x50 and 0x51 carry no bytes after the 14.
+        let mut frame = [&packet(PAYLOAD_CLASS, 0x50, 14)[..], &delete].concat();
+        assert_eq!(strip_deletes(&mut frame), 1);
     }
 
     #[test]

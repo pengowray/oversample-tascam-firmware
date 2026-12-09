@@ -492,6 +492,9 @@ pub const REMOTE_REFUSE: usize = 0x80d9_41d1;
 /// `FUN_80d90d58(buffer, length, source)`: reads the remote packets in a buffer; source 1 is
 /// Bluetooth (Thumb address).
 pub const REMOTE_READ: usize = 0x80d9_0d59;
+/// The packet reader's upload state (a byte): 1 or 3 while a frame is the raw bytes of an upload
+/// and not packets (`FUN_80d90d58`, 0x8196d6ec + 0x8af).
+pub const REMOTE_UPLOAD_STATE: usize = 0x8196_d6ec + 0x8af;
 /// `FUN_80dcf490`: tells task 1 that a phone has connected over Bluetooth (Thumb address).
 pub const BLUETOOTH_CONNECTED: usize = 0x80dc_f491;
 /// `FUN_80de1cd4(packet, length, retry)`: sends a packet to the phone over Bluetooth, if one is

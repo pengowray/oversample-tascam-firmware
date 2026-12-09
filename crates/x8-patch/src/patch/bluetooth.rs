@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Rel
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
     COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, PICTURE,
-    READ, SCREEN, SET, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, WRONG_CODE, gate, in_wait, is_unlock,
+    READ, SCREEN, SET, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, WRONG_CODE, gate, in_wait, is_unlock, strip_deletes,
     presses_play,
 };
 use x8_patch::link_picture::{MOST_PACKETS, MOST_PIXELS, PIXELS, pack};
@@ -113,6 +113,15 @@ pub(super) unsafe extern "C" fn bluetooth_gate_hook(buffer: usize, length: usize
             Gate::First => length = PACKET_BYTES,
             Gate::Drop => return 0,
         }
+    }
+    // A phone deletes files only with the Remote code: with the switch off, a delete is taken out
+    // of the frame. With it on, the frame got here only after the phone gave the code. During an
+    // upload a frame is raw bytes, which are left alone.
+    // SAFETY: a byte of the stock reader's state.
+    let uploading = matches!(unsafe { (stock::REMOTE_UPLOAD_STATE as *const u8).read_volatile() }, 1 | 3);
+    if link_code().is_none() && !uploading {
+        // SAFETY: the Bluetooth task's buffer of decoded bytes, `length` long.
+        strip_deletes(unsafe { core::slice::from_raw_parts_mut(buffer as *mut u8, length) });
     }
     // SAFETY: the Bluetooth task's buffer of decoded bytes, `length` long.
     if presses_play(unsafe { core::slice::from_raw_parts(buffer as *const u8, length) }) {
