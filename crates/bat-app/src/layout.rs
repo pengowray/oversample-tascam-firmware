@@ -171,9 +171,9 @@ pub const SETTING_H: i32 = 66;
 const SETTING_GAP: i32 = 4;
 const STEP_W: u32 = 48;
 const STEP_H: u32 = 40;
-/// The Auto volume panel, under Listen to on the Sound page: its name, its three choices, and a
-/// line saying what the chosen one does.
-const AUTO_VOLUME_ROW: Rectangle = Rectangle::new(Point::new(6, PAGE_TOP + 70), Size::new(308, 60));
+/// The Auto volume panel on the Sound page: its name, a line saying what it changes, its three
+/// choices, and a line saying what the chosen one does.
+const AUTO_VOLUME_ROW: Rectangle = Rectangle::new(Point::new(6, PAGE_TOP + 116), Size::new(308, 74));
 /// Baselines of the marks' heading and its help line.
 pub const SWITCHES_HEADING: i32 = 152;
 pub const SWITCHES_HELP: i32 = 164;
@@ -222,14 +222,27 @@ pub const fn panel_switch(panel: Rectangle) -> Rectangle {
 pub const RECORD_MIX_FILE: Rectangle = panel(PAGE_TOP, 48);
 pub const RECORD_GUANO: Rectangle = panel(PAGE_TOP + 54, 62);
 pub const RECORD_PAUSE: Rectangle = panel(PAGE_TOP + 122, 48);
-/// Sound page, under Listen to and Auto volume: whether the sound is muted during a take, and
-/// the Speaker switch. The page has everything about what plays, in the headphones or on the speaker.
-pub const SOUND_MUTE: Rectangle = panel(PAGE_TOP + 134, 48);
-pub const SOUND_SPEAKER: Rectangle = panel(PAGE_TOP + 188, 48);
-/// Last on the Sound page: for listening with one earbud.
-pub const SOUND_MONO: Rectangle = panel(PAGE_TOP + 242, 48);
+/// Sound page. Mono is directly under Listen to, whose line says what each ear hears, so the
+/// switch has no line of its own: a reviewer found the two lines four panels apart saying one
+/// thing (2026-12-09). Then Auto volume, whether the sound is muted during a take, and the
+/// Speaker switch. The page has everything about what plays, in the headphones or on the speaker.
+pub const SOUND_MONO: Rectangle = panel(PAGE_TOP + 70, 40);
+pub const SOUND_MUTE: Rectangle = panel(PAGE_TOP + 196, 48);
+pub const SOUND_SPEAKER: Rectangle = panel(PAGE_TOP + 250, 48);
 /// Shown only while a phone has turned the volume down.
-pub const SOUND_PHONE_VOLUME: Rectangle = panel(PAGE_TOP + 296, 48);
+pub const SOUND_PHONE_VOLUME: Rectangle = panel(PAGE_TOP + 304, 48);
+/// How far the panels under Mono move up while Mono is not shown (one input is heard).
+const MONO_STEP: i32 = 46;
+
+/// Where a Sound page rectangle under Mono is drawn and hit: moved up while Mono is not shown.
+pub fn under_mono(r: Rectangle, mono_shown: bool) -> Rectangle {
+    Rectangle::new(Point::new(r.top_left.x, r.top_left.y - if mono_shown { 0 } else { MONO_STEP }), r.size)
+}
+
+/// Whether the setting's panel is under Mono on the Sound page.
+fn is_under_mono(setting: Setting) -> bool {
+    matches!(setting, Setting::AutoLevel | Setting::MuteWhileRecording | Setting::Speaker | Setting::PhoneVolume)
+}
 /// Last on the page: it matters only with USB plugged in, and keeps 96 and 192 kHz available then.
 pub const RECORD_POWER: Rectangle = panel(PAGE_TOP + 176, 48);
 /// Under it, the two switches about the inputs' high-gain and low-gain paths (the X8 only).
@@ -341,7 +354,7 @@ pub fn switch_panel(setting: Setting) -> Option<Rectangle> {
 /// The three choices of the Auto volume row, side by side under its name, in the order of
 /// `AutoVolume::ALL`, across the row's width. A tap anywhere in the row's height picks the choice
 /// at that x, so each target is 60 px high, and any choice is one tap away.
-const AUTO_VOLUME_Y: i32 = 22;
+const AUTO_VOLUME_Y: i32 = 36;
 const AUTO_VOLUME_H: u32 = 16;
 const AUTO_VOLUME_GAP: i32 = 2;
 const AUTO_VOLUME_W: [i32; 3] = [88, 88, 116];
@@ -393,8 +406,14 @@ pub enum SettingsHit {
 }
 
 /// What a tap at (x, y) hits among `settings`, the settings on the page shown, and Done. Tabs and
-/// the page's own buttons are not settings and are checked by the caller.
-pub fn settings_hit(x: i32, y: i32, settings: impl Iterator<Item = Setting>) -> Option<SettingsHit> {
+/// the page's own buttons are not settings and are checked by the caller. `mono_shown` is whether
+/// the Sound page shows Mono: see [`under_mono`].
+pub fn settings_hit(
+    x: i32,
+    y: i32,
+    settings: impl Iterator<Item = Setting>,
+    mono_shown: bool,
+) -> Option<SettingsHit> {
     let p = Point::new(x, y);
     if DONE.contains(p) {
         return Some(SettingsHit::Done);
@@ -412,7 +431,11 @@ pub fn settings_hit(x: i32, y: i32, settings: impl Iterator<Item = Setting>) -> 
                     setting_row(i).contains(p).then_some(SettingsHit::Row(setting))
                 }
             }
-            _ => control_row(setting).contains(p).then_some(SettingsHit::Control(setting)),
+            _ => {
+                let row = control_row(setting);
+                let row = if is_under_mono(setting) { under_mono(row, mono_shown) } else { row };
+                row.contains(p).then_some(SettingsHit::Control(setting))
+            }
         };
         if hit.is_some() {
             return hit;

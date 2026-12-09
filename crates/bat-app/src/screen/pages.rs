@@ -40,7 +40,9 @@ pub(super) const PAUSE_STATE: [&str; 2] =
     ["REC is ignored during a take, so takes have no gaps", "REC pauses and resumes a take, with a MARK per pause"];
 pub(super) const MUTE_NAME: &str = "Mute while recording";
 pub(super) const MUTE_STATE: [&str; 2] =
-    ["Sound keeps playing during a take", "No sound plays during a take. Uses less CPU"];
+    ["Sound keeps playing while recording", "No sound plays while recording. Uses less CPU"];
+/// Under Auto volume's name.
+pub(super) const AUTO_VOLUME_WHAT: &str = "Changes what you hear, not the recording";
 /// Under Auto volume's choices, for Off, On and Bats only.
 pub(super) const AUTO_VOLUME_STATE: [&str; 3] = [
     "Volume is set by the X8's volume control",
@@ -51,10 +53,8 @@ pub(super) const SPEAKER_NAME: &str = "Speaker";
 /// Off, on, and on while the X8's own SPEAKER setting is off, which keeps the speaker silent.
 pub(super) const SPEAKER_STATE: [&str; 2] =
     ["Sound plays through headphones only", "Plays when no headphones are plugged in"];
-/// For listening with one earbud. Off and on.
+/// For listening with one earbud. Listen to's line, directly above, says what each ear hears.
 pub(super) const MONO_NAME: &str = "Mono";
-pub(super) const MONO_STATE: [&str; 2] =
-    ["Each ear hears its own input in HET, COMB and 1:1", "Both ears hear the two inputs averaged (mono)"];
 /// A button shown while a phone has turned the X8's output down. The line ends with the dB, as
 /// "12 dB". A reviewer who saw only the pictures did not know what a switch here would do, or
 /// that its panel would go (2026-12-09), so it is a button named for what it does.
@@ -168,8 +168,9 @@ fn switch_panel(fb: Fb, panel: Rectangle, name: &str, lines: &[&str], on: bool, 
         outline_selected(fb, panel);
     }
     let (x, y) = (panel.top_left.x + 10, panel.top_left.y);
-    // The Phone page's 40 px panels have the same 8 px under their one line as the others.
-    let lower = (panel.size.height as i32 - 48).min(0);
+    // The Phone page's 40 px panels have the same 8 px under their one line as the others. A
+    // panel without a line (Mono) is 40 px too, with its name level with the middle of the switch.
+    let lower = if lines.is_empty() { 8 } else { (panel.size.height as i32 - 48).min(0) };
     text(fb, &BODY, name, x, y + 20 + lower / 2, LEFT, TEXT);
     switch_control(fb, panel_switch(panel), on);
     for (line, y) in lines.iter().zip([y + 40 + lower, y + 54]) {
@@ -248,7 +249,13 @@ pub(super) fn detect(app: &BatApp, fb: Fb) {
 /// switches, each shown only on a host that offers it.
 pub(super) fn sound(app: &BatApp, fb: Fb) {
     super::stepped_panel(app, fb, Setting::ListenTo);
-    let row = crate::layout::control_row(Setting::AutoLevel);
+    let mono_shown = app.shows(Setting::Mono);
+    if mono_shown {
+        let selected = app.selected_setting() == Setting::Mono;
+        switch_panel(fb, SOUND_MONO, MONO_NAME, &[], app.mono(), selected);
+    }
+    let place = |r| crate::layout::under_mono(r, mono_shown);
+    let row = place(crate::layout::control_row(Setting::AutoLevel));
     rounded(fb, row, 6, PANEL);
     if app.selected_setting() == Setting::AutoLevel {
         super::outline_selected(fb, row);
@@ -257,18 +264,13 @@ pub(super) fn sound(app: &BatApp, fb: Fb) {
     if app.input_kind() == crate::InputKind::Live {
         let selected = app.selected_setting() == Setting::MuteWhileRecording;
         let on = app.mute_while_recording();
-        switch_panel(fb, SOUND_MUTE, MUTE_NAME, &[state(&MUTE_STATE, on)], on, selected);
+        switch_panel(fb, place(SOUND_MUTE), MUTE_NAME, &[state(&MUTE_STATE, on)], on, selected);
     }
     if let Some(host_on) = app.host_speaker() {
         let selected = app.selected_setting() == Setting::Speaker;
         let on = app.speaker_switch();
         let line = if on && !host_on { SPEAKER_HOST_OFF } else { state(&SPEAKER_STATE, on) };
-        switch_panel(fb, SOUND_SPEAKER, SPEAKER_NAME, &[line], on, selected);
-    }
-    if app.shows(Setting::Mono) {
-        let selected = app.selected_setting() == Setting::Mono;
-        let on = app.mono();
-        switch_panel(fb, SOUND_MONO, MONO_NAME, &[state(&MONO_STATE, on)], on, selected);
+        switch_panel(fb, place(SOUND_SPEAKER), SPEAKER_NAME, &[line], on, selected);
     }
     let db = app.output_down_db().min(99);
     if db != 0 {
@@ -286,7 +288,7 @@ pub(super) fn sound(app: &BatApp, fb: Fb) {
         line[at + 3] = b'B';
         // SAFETY: a `str`, then ASCII.
         let line = unsafe { core::str::from_utf8_unchecked(&line[..at + 4]) };
-        let button = SOUND_PHONE_VOLUME;
+        let button = place(SOUND_PHONE_VOLUME);
         rounded(fb, button, 4, BUTTON);
         if app.selected_setting() == Setting::PhoneVolume {
             outline_selected(fb, button);

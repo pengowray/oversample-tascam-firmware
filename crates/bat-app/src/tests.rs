@@ -2045,3 +2045,25 @@ fn a_phones_volume_shows_on_the_sound_page_and_its_button_undoes_it() {
     assert!(app.take_output_down_undone());
     assert!(!app.take_output_down_undone(), "asked once");
 }
+
+#[test]
+fn the_sound_pages_panels_move_up_while_mono_is_not_shown() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    let name = |short, long| Some(InputName { short, long });
+    app.open_settings_page(SettingsPage::Sound);
+    let mute = layout::control_row(Setting::MuteWhileRecording);
+    // Two inputs: Mono is under Listen to, and Mute is where the layout has it.
+    app.set_inputs([name("3", "Input 3"), name("4", "Input 4")]);
+    let mono = layout::control_row(Setting::Mono).center();
+    app.touch(mono.x, mono.y);
+    assert!(app.mono());
+    app.touch(mute.center().x, mute.center().y);
+    assert!(app.mute_while_recording());
+    // One input: no Mono, and Mute is one panel higher.
+    app.set_inputs([name("3", "Input 3"), None]);
+    let moved = layout::under_mono(mute, false);
+    assert!(moved.top_left.y < mute.top_left.y);
+    app.touch(moved.center().x, moved.top_left.y + 2);
+    assert!(!app.mute_while_recording());
+}

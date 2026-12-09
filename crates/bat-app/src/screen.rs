@@ -894,18 +894,20 @@ fn outline_selected(fb: Fb, r: Rectangle) {
 /// The Auto volume row: three choices, all in view, with the current one filled. A switch could
 /// not show three states.
 fn auto_volume_row(app: &BatApp, fb: Fb) {
-    let r = control_row(Setting::AutoLevel);
+    let mono_shown = app.shows(Setting::Mono);
+    let r = crate::layout::under_mono(control_row(Setting::AutoLevel), mono_shown);
     let (x, y) = (r.top_left.x, r.top_left.y);
-    let after = text(fb, &BODY, "Auto volume", x + 10, y + 16, LEFT, TEXT);
+    text(fb, &BODY, "Auto volume", x + 10, y + 16, LEFT, TEXT);
     // Auto volume changes what is heard, in headphones or on the speaker, and not what is recorded.
     // Cold readers took "listening only" to mean that it works only while not recording, and
-    // "not recorded" to be a status.
-    text(fb, &SMALL, "recording is not changed", after + 5, y + 16, LEFT, TEXT_MUTED);
+    // "not recorded" to be a status. As a tag beside the name, "recording is not changed" read on
+    // from the name as one sentence (a reviewer, 2026-12-09), so it has a line of its own.
+    text(fb, &SMALL, pages::AUTO_VOLUME_WHAT, x + 10, y + 30, LEFT, TEXT_MUTED);
     // What the chosen option does, as the switches' lines say what their setting does.
     let help = pages::AUTO_VOLUME_STATE[AutoVolume::ALL.iter().position(|&v| v == app.auto_volume()).unwrap_or(0)];
-    text(fb, &SMALL, help, x + 10, y + 52, LEFT, TEXT_MUTED);
+    text(fb, &SMALL, help, x + 10, y + 66, LEFT, TEXT_MUTED);
     for (i, &volume) in AutoVolume::ALL.iter().enumerate() {
-        let c = auto_volume_choice(i);
+        let c = crate::layout::under_mono(auto_volume_choice(i), mono_shown);
         let selected = volume == app.auto_volume();
         rounded(fb, c, 3, if selected { ACCENT } else { BUTTON });
         text(fb, &BODY, volume.label(), c.center().x, c.top_left.y + 13, CENTER, TEXT);

@@ -338,6 +338,7 @@ impl Setting {
     pub const ALL: [Setting; 21] = [
         Setting::LowestBatCall,
         Setting::ListenTo,
+        Setting::Mono,
         Setting::AutoLevel,
         Setting::DebugInfo,
         Setting::DrawOnInput,
@@ -346,7 +347,6 @@ impl Setting {
         Setting::PauseWithRec,
         Setting::MuteWhileRecording,
         Setting::Speaker,
-        Setting::Mono,
         Setting::PhoneVolume,
         Setting::CellsOnWeakUsb,
         Setting::FasterReturn,
@@ -2473,7 +2473,7 @@ impl<'a> BatApp<'a> {
                 app.setting = i;
             }
         };
-        let hit = layout::settings_hit(x, y, self.page_settings());
+        let hit = layout::settings_hit(x, y, self.page_settings(), self.shows(Setting::Mono));
         match hit {
             Some(layout::SettingsHit::Row(setting)) => select(self, setting),
             Some(layout::SettingsHit::Control(setting)) => {
@@ -3299,7 +3299,7 @@ impl<'a> BatApp<'a> {
                 SettingsPage::Tests => self.debug_available && layout::TESTS_CPU_TEST.contains(p),
             };
             return page_button
-                || match layout::settings_hit(x, y, self.page_settings()) {
+                || match layout::settings_hit(x, y, self.page_settings(), self.shows(Setting::Mono)) {
                     Some(layout::SettingsHit::Minus(setting) | layout::SettingsHit::Plus(setting)) => {
                         setting != Setting::ListenTo || self.listen_has_choices()
                     }
