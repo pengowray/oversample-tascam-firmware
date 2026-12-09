@@ -1,0 +1,101 @@
+# A Bluetooth packet that freezes the Portacapture X8 (stock firmware V2.03)
+
+Written 2026-12-09. Severity: low. The fault was found by reading the firmware and confirmed in an emulator. The
+packet has not been sent to a real X8.
+
+## Summary
+
+A Portacapture X8 with the AK-BT1 Bluetooth adapter fitted reads packets from any Bluetooth LE device that connects
+to it. One malformed packet makes the firmware's Bluetooth task loop without end. The task has a high priority, so
+the screen and the buttons stop answering. This is a denial of service: the attacker can stop the recorder, and
+gains nothing else from this fault.
+
+| | |
+|---|---|
+| Affected | Portacapture X8, firmware V2.03 (build 217). Other versions and other models were not checked. |
+| Needs | An AK-BT1 fitted, Bluetooth on, the attacker in Bluetooth range, and no other device connected (see "Who can send it") |
+| Does not need | A code, a paired device, or any press on the X8, as far as our own connections showed |
+| Effect | The X8 stops answering until it is restarted. Expected from the code and from a similar freeze we saw; not tried. |
+| Not shown | Memory corruption, code execution, or reading data |
+| Fixed in | Bat firmware B313 and later, and the stock-only file build 1218 (`tools/x8uartfix.py pack`). Not fixed by TASCAM. |
+
+## The fault
+
+`FUN_80d90d58` reads the packets in one frame from the phone. Each packet is 14 bytes and starts with `DR`. A
+payload packet (class 0xF0) carries more bytes after the 14, and their count is a 16-bit length at offsets 12 and 13.
+
+1. The reader keeps its place in the frame in a 16-bit value.
+2. When a payload packet's length runs past the end of the frame, the reader writes 0xFFAA into the length field
+   and passes the packet to its handler. It then still moves its place forward by 14 plus the length it first read.
+3. With a length of 0xFFF2, 14 plus the length is 0x10000, which is 0 in 16 bits. The place does not move.
+4. The reader reads the same packet again. Its length is now 0xFFAA, so the place moves back by 0x48 (72) bytes.
+5. If the packet starts 72 bytes or more into the frame, the reader is now at an earlier packet. It reads forward
+   to the bad packet and goes back again, for ever. If the packet is nearer the start of the frame, the place
+   wraps to a value past the end and the reader stops, so nothing happens.
+
+So the attack frame is five or more ordinary packets followed by one payload packet with length 0xFFF2.
+
+## What we measured
+
+In the Unicorn emulator, on the V2.03 code, with the packet handler replaced by a stub (`tools/x8uartfix.py check`):
+
+| Frame | Stock reader | Fixed reader |
+|---|---|---|
+| Six packets, then a payload packet with length 0xFFF2 | still running after 2,000,000 instructions, 59,701 packets handled | returns, 7 handled |
+| A payload packet with length 0xFFF2, alone | returns, packet handled twice | returns, handled once |
+| Four other frames (ordinary, a valid payload, lengths 0x0100 and 0xFFFF) | returns | returns, the same packets handled |
+
+Not measured: what the real handler does with the repeated packets, and what the X8 does to a take that is being
+recorded when the task loops. The Bluetooth task has priority 3, above the task that draws the screen and reads the
+buttons. In a different freeze of the same task (the UART fault, docs/HOMEBREW.md Step 79) the screen and buttons
+stopped and the unit had to be restarted.
+
+## Who can send it
+
+- The attacker must be in Bluetooth LE range, a few tens of metres at most.
+- The X8 must have an AK-BT1 fitted and Bluetooth turned on. The X8 has no Bluetooth of its own.
+- Our phone and PC connected with no code and no confirmation on the X8. We did not look for a pairing setting.
+- The adapter appears to take one connection at a time, so an X8 that already has a phone connected would not
+  accept the attacker. This comes from our own use and was not tested on purpose.
+
+## Why it is minor
+
+A device that can send this packet can already do more with ordinary packets, which the stock firmware accepts from
+anyone who connects:
+
+- start and stop recording, and change settings (levels, file format, the clock);
+- delete files from the card, one at a time;
+- send payload commands 0x50 to 0x57, which upload data to the X8. We believe the last of them starts a firmware
+  update. We have never sent them.
+
+The freeze adds one thing: the X8 cannot be used until it is restarted, and the owner sees no cause.
+
+## The fix
+
+Two bytes. The instruction that cuts the place to 16 bits (`uxth r5, r5` at 0x80D90ED8) becomes a `nop`. The place
+then goes past the end of the frame after such a packet, and the loop's own end check stops it. Frames without such
+a packet are read as before.
+
+## What the bat firmware does about the wider problem
+
+The bat firmware has an optional Remote code (SETTINGS, Phone tab, off by default). With it on, the X8 drops every
+packet from a phone that has not given the code, including all of the above. With it off, the bat firmware behaves
+like stock, with these differences:
+
+| | Stock V2.03 | Bat firmware, Remote code off | Bat firmware, Remote code on |
+|---|---|---|---|
+| The freeze packet | freezes | no effect (B313) | no effect |
+| Delete a file | any phone | refused (B314) | only with the code |
+| Touch the screen, read pictures of it, read memory | not possible | refused, but for the CPU test's log (16 KB of timings) | only with the code |
+| Record, stop, settings, upload commands | any phone | any phone | only with the code |
+
+## Other TASCAM products
+
+Not checked. TASCAM lists the AK-BT1 for the Portacapture X8, the Portacapture X6 and the DR-10L Pro. All three are
+driven by the same kind of app over the same adapter, so they may share this reader. The X6 is the most likely, as
+it is the X8's smaller sibling. This could be checked without the hardware by looking for the same code in their
+firmware update files.
+
+The UART fault (Step 79) is in the serial driver, which belongs to the processor's software rather than to the
+Bluetooth protocol. It would be present wherever the same processor and driver are used with the adapter, which we
+also have not checked.

@@ -2363,6 +2363,34 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 82 test file: a phone deletes files only with the Remote code (B314, not installed)
+
+The owner asked (2026-12-09) that the bat firmware add no risk over stock, and that file deletion need the Remote code.
+This is the one place where the bat firmware refuses something the stock firmware allows.
+
+| What a phone asks for | Remote code off | Remote code on |
+|---|---|---|
+| Touch the screen, pictures of the screen | refused (since B305) | after the code |
+| Memory, other than the CPU test's log | refused (since B303) | after the code |
+| Delete a file | refused (new in B314) | after the code |
+| Everything else in TASCAM's protocol | allowed, as on stock | after the code |
+
+**How.** `bluetooth_gate_hook` sees each decoded frame before the stock reader. With the code off it calls
+`link_lock::strip_deletes`, which walks the frame as the reader does and zeroes the `DR` of each file delete packet (class
+0x40, command 0x40); the reader then steps over those 14 bytes. A frame whose first packet is in the reader's text form
+(`CC` and 24 hex digits, which `FUN_80d90d58` turns into bytes) is dropped whole when it is a delete. Frames of an upload
+(state byte 0x8196D6EC + 0x8AF is 1 or 3) are raw bytes and are left alone.
+
+**Checked:** the unit tests in `link_lock`; in the emulator, the stock reader handles packets 0 and 28 of a three-packet
+frame whose middle `DR` is zeroed, and handles a `CC` frame as one packet. **Not checked:** on the unit.
+
+`work/patch89/#PortaX8_0314.203`, SHA-256 `755977f210d56d2cb68c24c1f2a637eb5b98154454ec89bb8a419e049aefc768`. The packer's
+checks pass, `tools/x8emu_watch.py` gives the same counts as before. The phone page (batchi-chime deb2bea, not pushed)
+shows no Delete in BROWSE on B314 or later while the code is off, and says where to turn it on.
+
+Still open to any phone with the code off, as on stock: record and stop, settings, and the upload commands 0x50 to 0x57.
+The write-up of the packet fault as a security matter is `docs/SECURITY-packet-reader.md`.
+
 ## Step 81 test file: the packet reader that goes back (B313, not installed)
 
 B313 is B312 with one more change to TASCAM's code: 2 bytes in the packet reader. The same Rust build as B312

@@ -91,6 +91,8 @@ and 4 more to ignore.
   (or `MTR` in multitrack mode). The file commands can't reach the folders above it or other folders of the card.
 - **No screen picture.** No stock packet carries one (B305 adds 0x424C). TASCAM's app draws its own screens from these
   packets, so it cannot show a bat screen.
+- **File delete on bat firmware B314 and later** (class 0x40, command 0x40): the X8 carries it out only with
+  `Remote code` on and the link unlocked. With the code off the packet is dropped without a reply.
 - **Do not send** class 0xF0 commands 0x50 to 0x57. They upload data and the last one probably
   starts a firmware update.
 
