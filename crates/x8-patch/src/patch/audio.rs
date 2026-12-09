@@ -195,6 +195,7 @@ unsafe fn hook_body<const ITCM: bool>(a: usize, b: usize, c: usize, d: usize) ->
         CYCLE_COUNTER_ON.store(true, Relaxed);
     }
     let t0 = cycles();
+    super::volume::follow();
     // SAFETY: read before the stock callback moves the ring on.
     let index = unsafe { ptr::read_volatile(stock::AUDIO_INDEX) } as usize % 3;
     // The stock routine scales frame 0's output by the gain before it

@@ -402,8 +402,9 @@ power-off, in the bat settings, so the X8 does not start at full level with the 
 needs no code, as the stock OUTPUT LEVEL message (0x0F31) needs none.
 
 How it is done: the stock firmware keeps one target for the output gain (0x29EDC in ITCM), which it writes
-as 0 while muted, -1.0 in USB mode 3 and -10^(-v/20) for OUTPUT LEVEL v. Task 1 multiplies that target by
-10^(-dB/20) whenever the target is not the value the patch last wrote (`patch/volume.rs`). No stock setting
+as 0 while muted, -1.0 in USB mode 3 and -10^(-v/20) for OUTPUT LEVEL v. The patch's audio hook multiplies that target by
+10^(-dB/20) whenever the target is not the value the patch last wrote (`patch/volume.rs`), once a block,
+before the stock routine uses it. No stock setting
 is changed.
 
 ### 0x424E, set: the screen's backlight (from B315)

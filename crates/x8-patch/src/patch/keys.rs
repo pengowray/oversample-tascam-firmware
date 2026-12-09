@@ -185,7 +185,6 @@ unsafe fn on_message(msg: usize, via: Via) {
         follow_app();
         super::speaker::follow();
         super::backlight::follow();
-        super::volume::follow();
     }
     super::bluetooth::pump();
     // SAFETY: the message copy on task 1's stack, 0x14 bytes.
