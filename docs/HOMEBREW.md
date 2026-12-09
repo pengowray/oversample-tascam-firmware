@@ -2365,10 +2365,10 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, not installed)
 
-`work/patch90/#PortaX8_0315.203`, SHA-256 `43fab0d501654dea547b0c31cc43f2ebec099ce7292cee061b819e4cd7f48dd3`, with its ELF
+`work/patch90/#PortaX8_0315.203`, SHA-256 `c30fd4c0be26e740dd755219647fca4d5f63128d1cd2eab3fae60865efe643cf`, with its ELF
 beside it. B314 plus the five requests in "Requests from use in the field". The packer's checks pass, the host
 tests pass, and `tools/x8prerec_check.py` and `tools/x8ask_check.py` pass. Nothing here has run on a unit. Header version 32. Patch region free:
-5,368 bytes. DTCM free: 1,044. ITCM free: 12,376.
+5,336 bytes. DTCM free: 1,044. ITCM free: 12,376.
 
 | Request | What B315 does |
 |---|---|
@@ -2407,7 +2407,7 @@ most 6,400 entries.
 
 The phone asks with message 0x424F and a number from 10 to 99 that it shows (docs/BLUETOOTH.md has the message and
 its rules). While it asks, SETTINGS > Phone shows a filled button "Give code to phone showing 47" where the QR code
-is, with "Phone asks for code. Press only if your phone also shows 47. Nothing is sent otherwise" beside it. A touch
+is, with "A phone asks for code. Press only if your phone shows 47. Nothing is sent unless you press" beside it. A touch
 gives that phone the code, and the phone unlocks in the usual way.
 
 Decisions, with the advisor's review:
@@ -2423,7 +2423,9 @@ Decisions, with the advisor's review:
 - **In clear.** The digits cross Bluetooth unencrypted after the press.
 
 A reviewer who saw only the first picture read "the same number" as the code and "phone 47" as a phone's name, and
-did not take the grey button for one; the wording and the fill come from that.
+did not take the grey button for one; the wording and the fill come from that. A second reviewer read "Nothing is
+sent otherwise" as "nothing is sent if your phone shows another number", which is false, and "Phone asks" as the
+owner's phone. The second reviewer also wanted Done drawn grey while the button shows; not done.
 
 **Checked:** host tests of the gate (first packet only, not as a get, does not unlock) and of the app (the button
 only on the Phone page with a code in use, a touch gives the number once, the wheel gives nothing); in the emulator

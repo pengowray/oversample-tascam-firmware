@@ -131,11 +131,14 @@ pub(super) const GUANO_HELP: &str = "Bat analysis apps read GUANO. Most audio ap
 /// number on the page, and "phone 47" as a phone's name (2026-12-09): the text names the number,
 /// and the button says the phone shows it.
 pub(super) const CODE_ASK_BUTTON: [&str; 2] = ["Give code to", "phone showing"];
-pub(super) const CODE_ASK_HEADING: &str = "Phone asks for code";
+/// "A phone": it may not be the owner's. A second reviewer read "Nothing is sent otherwise" as
+/// "nothing is sent if your phone shows another number", which is false: a press gives the code
+/// to the phone that asked.
+pub(super) const CODE_ASK_HEADING: &str = "A phone asks for code";
 pub(super) const CODE_ASK_PRESS: &str = "Press only if your phone";
-/// The phone's number follows.
-pub(super) const CODE_ASK_SHOWS: &str = "also shows ";
-pub(super) const CODE_ASK_ELSE: &str = "Nothing is sent otherwise";
+/// The phone's number is between these two.
+pub(super) const CODE_ASK_SHOWS: [&str; 2] = ["shows ", ". Nothing is"];
+pub(super) const CODE_ASK_ELSE: &str = "sent unless you press";
 pub(super) const QR_HEADING: &str = "Phone page";
 pub(super) const QR_HELP: [&str; 2] = ["Plays the chimes.", "Scan with the phone"];
 /// In place of the second line while the QR code holds the remote code.
@@ -343,9 +346,10 @@ pub(super) fn phone(app: &BatApp, fb: Fb) {
         text(fb, &BIG, number, x, y + 96, CENTER, TEXT);
         text(fb, &BODY_BOLD, CODE_ASK_HEADING, QR_TEXT_X, y + 14, LEFT, TEXT);
         text(fb, &SMALL, CODE_ASK_PRESS, QR_TEXT_X, y + 32, LEFT, TEXT);
-        let after = text(fb, &SMALL, CODE_ASK_SHOWS, QR_TEXT_X, y + 46, LEFT, TEXT);
-        text(fb, &SMALL, number, after, y + 46, LEFT, TEXT);
-        text(fb, &SMALL, CODE_ASK_ELSE, QR_TEXT_X, y + 64, LEFT, TEXT_MUTED);
+        let after = text(fb, &SMALL, CODE_ASK_SHOWS[0], QR_TEXT_X, y + 46, LEFT, TEXT);
+        let after = text(fb, &SMALL, number, after, y + 46, LEFT, TEXT);
+        text(fb, &SMALL, CODE_ASK_SHOWS[1], after, y + 46, LEFT, TEXT);
+        text(fb, &SMALL, CODE_ASK_ELSE, QR_TEXT_X, y + 60, LEFT, TEXT);
     } else {
         // With a remote code in use, the QR code holds it, and the phone page takes it from there.
         let code = if app.remote_available() { app.remote.code_shown() } else { None };
