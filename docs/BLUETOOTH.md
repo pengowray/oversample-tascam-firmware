@@ -287,6 +287,7 @@ both are refused as unknown.
 | 36 | COMB tuning for Older COMB, up to B311. From B312: reserved, reads as 0 | kHz |
 | 37 | FD division | 0 to 4: 4, 8, 10, 16, 20 |
 | 38 | TE factor | 0 to 5: 5, 8, 10, 16, 20, 32 |
+| 39 | PITCH factor (from B316) | 0 to 5: 4, 8, 10, 16, 20, 32 |
 
 A value past the end of a setting's range gives the last one. A setting the X8 does not offer keeps its
 value, and so does every setting while the CPU test runs. `crates/bat-app/src/link_settings.rs` has the
@@ -299,7 +300,7 @@ The 0x4247 packet:
 | 6 | 3 | The switches, as a 24-bit number: bit n is switch n |
 | 9 | 1 | Bits 0 to 2 Lowest bat call, 3 and 4 Auto volume, 5 to 7 Listen to |
 | 10 | 2 | HET tuning, in units of 100 Hz |
-| 12 | 1 | COMB tuning, in kHz (0 from B312) |
+| 12 | 1 | PITCH factor, from B316. 0 from B312 to B315. Before B312, the Older COMB's tuning in kHz |
 | 13 | 1 | Low 4 bits FD division, high 4 bits TE factor |
 
 The 0x4248 packet:

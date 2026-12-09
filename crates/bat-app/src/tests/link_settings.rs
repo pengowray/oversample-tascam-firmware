@@ -81,7 +81,7 @@ fn the_other_settings_are_set_by_number_and_stay_in_range() {
     assert_eq!(app.het_lo_hz(), 52_500.0, "HET's tuning has steps of 0.5 kHz");
     let [values, _] = app.link_settings();
     assert_eq!(values[3] & 0x1f, 3 | 2 << 3);
-    assert_eq!(values[4..], [2, 13, 0, 4 | 5 << 4]);
+    assert_eq!(values[4..], [2, 13, 2, 4 | 5 << 4]);
     // Past the ends.
     for number in [32, 33, 35, 37, 38] {
         app.set_link_setting(number, u16::MAX);
@@ -93,14 +93,19 @@ fn the_other_settings_are_set_by_number_and_stay_in_range() {
     assert_eq!(app.het_lo_hz(), 25_000.0, "not below Lowest bat call");
     // Numbers with no setting. 8 and 36 are reserved: they were the Older COMB switch and its tuning.
     let before = app.link_settings();
-    assert_eq!((before[0][1] & 1, before[1][1] & 1, before[0][6]), (0, 0, 0), "8 is off and not offered");
+    assert_eq!((before[0][1] & 1, before[1][1] & 1), (0, 0), "8 is off and not offered");
     assert!(app.long_prerec(), "on by default");
     app.set_link_setting(20, 0);
     assert!(!app.long_prerec());
     app.set_link_setting(20, 1);
     assert!(app.long_prerec());
+    app.set_link_setting(39, 5);
+    assert_eq!(app.link_settings()[0][6], 5, "PITCH factor");
+    app.set_link_setting(39, 99);
+    assert_eq!(app.link_settings()[0][6], 5, "past the range gives the last");
+    app.set_link_setting(39, 0);
     let before = app.link_settings();
-    for number in [8, 21, 31, 36, 39, 255] {
+    for number in [8, 21, 31, 36, 40, 255] {
         app.set_link_setting(number, 1);
         app.set_link_setting(number, 31);
     }

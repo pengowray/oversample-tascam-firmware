@@ -5,7 +5,7 @@
 //! changes when a setting is added.
 
 use crate::level::AutoVolume;
-use crate::{BatApp, CallKind, FD_DIVISIONS, Feed, MIN_BAT_KHZ, MonitorSource, Setting, TE_FACTORS};
+use crate::{BatApp, CallKind, FD_DIVISIONS, Feed, MIN_BAT_KHZ, MonitorSource, PITCH_FACTORS, Setting, TE_FACTORS};
 
 /// The switches, by number: each is a bit of the replies' first 3 bytes. `None` for the two that
 /// are not in [`Setting`], and for number 8, which is reserved: it was the Older COMB switch.
@@ -45,6 +45,8 @@ const HET_TUNING: usize = 35;
 // 36 is reserved: it was the Older COMB's tuning.
 const FD_DIVISION: usize = 37;
 const TE_FACTOR: usize = 38;
+/// From B316.
+const PITCH_FACTOR: usize = 39;
 
 /// What Listen to can be, by number. The second and third of each are the left and right of the
 /// host's mix, or the first and second input.
@@ -83,8 +85,8 @@ impl BatApp<'_> {
             | (self.level.volume() as u8) << 3
             | listen_number((self.feed(), self.source())) << 5;
         let [h, l] = ((self.het_lo_hz() / 100.0) as u16).to_be_bytes();
-        // Byte 6 is reserved: it was the Older COMB's tuning.
-        let values = [a, b, c, steps, h, l, 0, self.fd_index as u8 | (self.te_index as u8) << 4];
+        // Byte 6 was the Older COMB's tuning, and 0 from B312 to B315.
+        let values = [a, b, c, steps, h, l, self.pitch_index as u8, self.fd_index as u8 | (self.te_index as u8) << 4];
 
         let [_, a, b, c] = offered.to_be_bytes();
         let (choices, count) = self.listen_choices();
@@ -129,6 +131,10 @@ impl BatApp<'_> {
             }
             TE_FACTOR => {
                 self.te_index = (value as usize).min(TE_FACTORS.len() - 1);
+                self.apply_settings();
+            }
+            PITCH_FACTOR => {
+                self.pitch_index = (value as usize).min(PITCH_FACTORS.len() - 1);
                 self.apply_settings();
             }
             _ => {
