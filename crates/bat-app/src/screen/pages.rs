@@ -60,6 +60,8 @@ pub(super) const MONO_NAME: &str = "Mono";
 /// that its panel would go (2026-12-09), so it is a button named for what it does.
 pub(super) const PHONE_VOLUME_NAME: &str = "Back to full volume";
 pub(super) const PHONE_VOLUME_LINE: &str = "A phone turned the X8's volume down ";
+/// For 41 "dB", which a host uses for muted.
+pub(super) const PHONE_MUTED_LINE: &str = "A phone muted the X8's sound";
 pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SETTINGS";
 /// The X8 patch's answer to a USB supply under 1.5 A: POWER SOURCE SELECT to BATTERY, in place of
 /// the stock question whose No turns on POWER SAVE MODE (44.1 and 48 kHz only).
@@ -340,6 +342,7 @@ pub(super) fn sound(app: &BatApp, fb: Fb) {
         line[at + 3] = b'B';
         // SAFETY: a `str`, then ASCII.
         let line = unsafe { core::str::from_utf8_unchecked(&line[..at + 4]) };
+        let line = if db > 40 { PHONE_MUTED_LINE } else { line };
         let button = place(SOUND_PHONE_VOLUME);
         rounded(fb, button, 4, BUTTON);
         if app.selected_setting() == Setting::PhoneVolume {

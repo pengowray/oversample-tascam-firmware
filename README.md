@@ -15,11 +15,8 @@ firmware is not included: the patcher changes your own copy of the official upda
 
 Experimental. Earlier builds have run on one X8 (F/W Version 2.03 Build 217, H/W Version 1.00
 Build 010, as GENERAL SETTINGS > SYSTEM > Information shows them). Other hardware versions are
-untested. The current build is B315, which has not been installed on any X8 yet. B312 is the last
-build that has, and the patcher page makes it with `?earlier` in its address. Both work with the
-optional AK-BT1 Bluetooth adapter. Over Bluetooth B315 adds the X8's volume, the X8's screen off and on, and the
-Remote code given to the phone by a press on the X8; on the X8 it adds a Mono switch and a PRE REC of
-up to 8 s for BAT DETECTOR's takes. [docs/HOMEBREW.md](docs/HOMEBREW.md) lists what each build changed
+untested. The current build is B315, installed and used in the field on 2026-12-09. It works with the
+optional AK-BT1 Bluetooth adapter. [docs/HOMEBREW.md](docs/HOMEBREW.md) lists what each build changed
 and what to check.
 
 To go back to stock, install TASCAM's official V2.03 update file the same way. TASCAM's firmware updater does not allow downgrading to a lower version number, but firmware files with the same version number are always accepted, regardless of build number. As with any firmware update, losing power or removing the card during the
@@ -59,7 +56,7 @@ update can leave the unit needing repair.
   dims its screen. TASCAM's dimmed screen stays faintly lit.
 - **Bluetooth freeze fix:** a fix for a freeze in TASCAM's firmware that can happen while the AK-BT1
   is in use ([docs/UART-freeze.md](docs/UART-freeze.md)).
-- **In B315, which has not run on an X8 yet:** over Bluetooth the phone page sets the X8's volume,
+- **From B315:** over Bluetooth the phone page sets the X8's volume,
   turns the X8's screen off and on, and gets the Remote code from the X8 after a press on the X8's
   screen. A Mono switch plays the two inputs averaged in both ears, for one earbud. With TASCAM's PRE
   REC on, a BAT DETECTOR take starts up to 8 s before REC was pressed (6 s for inputs 3 and 4 in

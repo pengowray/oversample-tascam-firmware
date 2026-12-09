@@ -2363,7 +2363,22 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
-## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, not installed)
+## Step 84 test file: the phone's lowest volume mutes (B316, not installed)
+
+`work/patch91/#PortaX8_0316.203`, SHA-256 `3e4f6ffa2f4bac77f59dd7cc8ec6889ee4bf449dc2e69f10493a9aa7da624db3`, with its ELF
+beside it. B315 plus one change: message 0x424D takes 41 to mean muted (docs/BLUETOOTH.md). The output gain target is
+then -0.0, which the stock firmware never writes (its own mute is 0.0), so a stock write is still told apart from the
+patch's. SETTINGS > Sound says "A phone muted the X8's sound" above Back to full volume. The packer's checks, the host
+tests and the two emulator checks pass. Nothing here has run on a unit. Patch region free: 4,160 bytes.
+
+**To try on the unit:** mute from the phone page; is the output silent in BAT DETECTOR, MANUAL and playback, with no
+click? Does the sound come back at the slider's level, and after the X8's own mute (headphones unplugged and back)?
+
+## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, installed 2026-12-09)
+
+Installed and used in the field on 2026-12-09 with the phone page over Bluetooth: "Working well". PRE REC was on; the
+takes had not been listened to when this was written, so the numbered checks below are still open.
+
 
 `work/patch90/#PortaX8_0315.203`, SHA-256 `49d729f9a0bd832c6270bb8bebe7eb3e604cfab3a4195f11c446c0a18886712f`, with its ELF
 beside it. B314 plus the five requests in "Requests from use in the field". The packer's checks pass, the host

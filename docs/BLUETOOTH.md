@@ -396,7 +396,8 @@ The pictures read on 2026-12-07 would be 20,344 bytes in 102 packets (CPU TEST) 
 
 ### 0x424D, get and set: headphone volume (from B315)
 
-Offset 6 is the number of dB the X8's output is turned down, 0 to 40. A set with a larger number gives 40.
+Offset 6 is the number of dB the X8's output is turned down, 0 to 40. From B316, 41 is muted, and a set with a
+larger number gives 41. On B315 a set with a number over 40 gives 40.
 The reply to a get or a set has kind 0x20 and the value now in use at offset 6.
 
 The value applies in every app, on top of the stock OUTPUT LEVEL, and to everything the X8 plays: the

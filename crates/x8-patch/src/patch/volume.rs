@@ -19,6 +19,8 @@ use super::stock;
 
 /// The most the phone can turn the output down.
 pub(super) const MOST_DB: u32 = 40;
+/// One more than that, from B316: the phone has muted the output.
+pub(super) const MUTED: u32 = MOST_DB + 1;
 /// One dB down: 10^(-1/20).
 const ONE_DB: f32 = 0.891_250_9;
 
@@ -36,7 +38,7 @@ pub(super) fn down_db() -> u32 {
 /// Task 1: a phone's message, or the saved value at start-up. `follow` applies it at the next
 /// block.
 pub(super) fn set_down_db(db: u32) {
-    DOWN_DB.store(db.min(MOST_DB), Relaxed);
+    DOWN_DB.store(db.min(MUTED), Relaxed);
 }
 
 /// The audio interrupt, once a block, before the stock routine reads the target: so the output
@@ -63,6 +65,11 @@ fn apply(target: u32, db: u32) {
     let mut wanted = f32::from_bits(STOCK_TARGET.load(Relaxed));
     for _ in 0..db {
         wanted *= ONE_DB;
+    }
+    if db > MOST_DB {
+        // -0.0, which the stock firmware never writes: its own mute is 0.0, and a target with the
+        // same bits as the patch's would not be seen as a new one.
+        wanted = -0.0;
     }
     // SAFETY: as in `follow`.
     unsafe { ptr::write_volatile(stock::OUTPUT_GAIN_TARGET, wanted) };
