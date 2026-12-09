@@ -12,7 +12,7 @@ gains nothing else from this fault.
 
 | | |
 |---|---|
-| Affected | Portacapture X8, firmware V2.03 (build 217). Other versions and other models were not checked. |
+| Affected | Portacapture X8, firmware V2.03 (build 217). The same code is in the Portacapture X6 V2.03 and the DR-10L Pro V2.14 (see "Other TASCAM products"). |
 | Needs | An AK-BT1 fitted, Bluetooth on, the attacker in Bluetooth range, and no other device connected (see "Who can send it") |
 | Does not need | A code, a paired device, or any press on the X8, as far as our own connections showed |
 | Effect | The X8 stops answering until it is restarted. Expected from the code and from a similar freeze we saw; not tried. |
@@ -91,11 +91,23 @@ like stock, with these differences:
 
 ## Other TASCAM products
 
-Not checked. TASCAM lists the AK-BT1 for the Portacapture X8, the Portacapture X6 and the DR-10L Pro. All three are
-driven by the same kind of app over the same adapter, so they may share this reader. The X6 is the most likely, as
-it is the X8's smaller sibling. This could be checked without the hardware by looking for the same code in their
-firmware update files.
+TASCAM lists the AK-BT1 for the Portacapture X8, the Portacapture X6 and the DR-10L Pro. On 2026-12-09 we read the
+current firmware update file of the other two, from TASCAM's download pages. Both files use the X8's byte scrambling
+(`tools/x8fw.py`, `UNSCRAMBLE`) and both sums are right after unscrambling. Nothing was run, on hardware or in the
+emulator: the code was compared with the X8's.
 
-The UART fault (Step 79) is in the serial driver, which belongs to the processor's software rather than to the
-Bluetooth protocol. It would be present wherever the same processor and driver are used with the adapter, which we
-also have not checked.
+| | Packet reader fault | UART fault |
+|---|---|---|
+| Portacapture X6, V2.03 build 94 (2025-08-19) | present: the same reader, at image offset 0xD5EB78 | present: the same interrupt handler, at image offset 0xDD0060 |
+| DR-10L Pro, V2.14 build 98 (2026-09-14) | present: the same reader, near image offset 0x1B4F8 | handler not found; not looked into further |
+
+- **Packet reader.** In both files the loop is the X8's, instruction for instruction where it matters: the place is
+  cut to 16 bits (`uxth r5, r5` at image offset 0xD5ECF8 in the X6 and 0x1B680 in the DR-10L Pro), a length that runs
+  past the frame's end is replaced by 0xFFAA, and the place still goes forward by the length first read.
+- **UART handler, X6.** 373 instructions in each, the same but for one `mov r0, r6` that sits one instruction earlier
+  or later in two places.
+- **UART handler, DR-10L Pro.** No part of the X8's handler is in the file. Its firmware is 1.6 MB against the X8's
+  25 MB, so it is likely a different processor with a different serial driver. Whether that driver has a fault of
+  the same kind is not known.
+
+The 2-byte packet reader fix would apply to both at the offsets above. Neither was patched or tried.
