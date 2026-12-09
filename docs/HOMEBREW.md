@@ -2365,10 +2365,10 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 83 test file: volume, screen and Mono from the phone, and a longer PRE REC (B315, not installed)
 
-`work/patch90/#PortaX8_0315.203`, SHA-256 `02c20b24a36b9d820707d5d3c9032beddcfa4891afd72c19efaacd83ac0b104e`, with its ELF
+`work/patch90/#PortaX8_0315.203`, SHA-256 `ca198f31dc449e875569bbdc4990fa10077818579c6091d40fc1af21252f99ad`, with its ELF
 beside it. B314 plus the five requests in "Requests from use in the field". The packer's checks pass, the host
 tests pass, and `tools/x8prerec_check.py` and `tools/x8ask_check.py` pass. Nothing here has run on a unit. Header version 32. Patch region free:
-5,384 bytes. DTCM free: 1,044. ITCM free: 12,376.
+5,304 bytes. DTCM free: 1,044. ITCM free: 12,376.
 
 | Request | What B315 does |
 |---|---|

@@ -59,6 +59,11 @@ update can leave the unit needing repair.
   dims its screen. TASCAM's dimmed screen stays faintly lit.
 - **Bluetooth freeze fix:** a fix for a freeze in TASCAM's firmware that can happen while the AK-BT1
   is in use ([docs/UART-freeze.md](docs/UART-freeze.md)).
+- **In B315, which has not run on an X8 yet:** over Bluetooth the phone page sets the X8's volume,
+  turns the X8's screen off and on, and gets the Remote code from the X8 after a press on the X8's
+  screen. A Mono switch plays the two inputs averaged in both ears, for one earbud. With TASCAM's PRE
+  REC on, a BAT DETECTOR take starts up to 8 s before REC was pressed (6 s for inputs 3 and 4 in
+  32-bit float; TASCAM's 2 s when the MIX file is saved).
 - **Settings** in five tabs: Sound, Detect, Record, Phone and Tests, with a CPU test.
 
 Screens from the emulator are in [docs/screens/](docs/screens/).

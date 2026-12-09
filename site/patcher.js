@@ -30,10 +30,8 @@ async function loadPatch(which) {
     if (which === "bat") {
       $("bat-build").textContent = `Build B${manifest.build}.`;
       /* A link to the test build, from the page of the build that has run on an X8. */
-      if (latest.test && !test) {
-        $("test-build").textContent = `B${latest.test.build}`;
-        $("test-link").hidden = false;
-      }
+      patches[which].offersTest = Boolean(latest.test && !test);
+      if (patches[which].offersTest) $("test-build").textContent = `B${latest.test.build}`;
     }
   }
   return patches[which];
@@ -50,6 +48,9 @@ async function choose(which) {
   if (kind !== which) return;
   $("note-bat").hidden = which !== "bat" || chosen.test;
   $("note-test").hidden = which !== "bat" || !chosen.test;
+  if (which !== "bat") $("test-link").hidden = true;
+  else if (patches.bat.offersTest) $("test-link").hidden = false;
+  for (const item of document.querySelectorAll(".test-only")) item.hidden = which !== "bat" || !chosen.test;
   const { manifest } = chosen;
   $("build").textContent = chosen.name;
   $("original-name").textContent = `${manifest.original.name} (V2.03 build 217), ${manifest.original.size.toLocaleString()} bytes`;

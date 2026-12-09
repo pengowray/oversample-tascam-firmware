@@ -2067,3 +2067,23 @@ fn the_sound_pages_panels_move_up_while_mono_is_not_shown() {
     app.touch(moved.center().x, moved.top_left.y + 2);
     assert!(!app.mute_while_recording());
 }
+
+#[test]
+fn longer_pre_rec_is_saved_and_bytes_from_before_the_switch_read_as_on() {
+    let mut storage = vec![0.0f32; 1024];
+    let mut app = BatApp::new(FS, &mut storage, buffers());
+    app.set_prerec_option_available(true);
+    assert!(app.long_prerec());
+    // Earlier builds never set this bit of the saved bytes, so their bytes load as on.
+    let from_before = app.saved_settings();
+    assert_eq!(from_before[14] & 0x20, 0);
+    app.change_setting(Setting::LongPreRec, -1);
+    assert!(!app.long_prerec());
+    let saved = app.saved_settings();
+    let mut storage = vec![0.0f32; 1024];
+    let mut other = BatApp::new(FS, &mut storage, buffers());
+    assert!(other.load_settings(&saved));
+    assert!(!other.long_prerec());
+    assert!(other.load_settings(&from_before));
+    assert!(other.long_prerec());
+}

@@ -16,6 +16,7 @@ fn offer_all(app: &mut BatApp) {
     app.set_pause_option_available(true);
     app.set_power_option_available(true);
     app.set_gain_switch_available(true);
+    app.set_prerec_option_available(true);
     app.set_guano_available(true);
     app.set_remote_available(true);
     app.set_host_speaker(Some(true));
@@ -54,7 +55,7 @@ fn each_switch_has_its_own_number() {
     offer_all(&mut app);
     let [_, offers] = app.link_settings();
     // Number 8 is reserved, so it is not offered.
-    assert_eq!(u32::from_be_bytes([0, offers[0], offers[1], offers[2]]), ((1 << 20) - 1) & !(1 << 8));
+    assert_eq!(u32::from_be_bytes([0, offers[0], offers[1], offers[2]]), ((1 << 21) - 1) & !(1 << 8));
     for (number, state) in read {
         for on in [true, false, true] {
             let others = switches(&app) & !(1 << number);
@@ -93,7 +94,13 @@ fn the_other_settings_are_set_by_number_and_stay_in_range() {
     // Numbers with no setting. 8 and 36 are reserved: they were the Older COMB switch and its tuning.
     let before = app.link_settings();
     assert_eq!((before[0][1] & 1, before[1][1] & 1, before[0][6]), (0, 0, 0), "8 is off and not offered");
-    for number in [8, 20, 31, 36, 39, 255] {
+    assert!(app.long_prerec(), "on by default");
+    app.set_link_setting(20, 0);
+    assert!(!app.long_prerec());
+    app.set_link_setting(20, 1);
+    assert!(app.long_prerec());
+    let before = app.link_settings();
+    for number in [8, 21, 31, 36, 39, 255] {
         app.set_link_setting(number, 1);
         app.set_link_setting(number, 31);
     }

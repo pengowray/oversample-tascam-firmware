@@ -65,8 +65,9 @@ pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SET
 /// the stock question whose No turns on POWER SAVE MODE (44.1 and 48 kHz only).
 /// The X8 patch makes TASCAM's PRE REC buffer up to 4 times longer for BAT DETECTOR's takes.
 pub(super) const PREREC_NAME: &str = "Longer PRE REC";
-pub(super) const PREREC_STATE: [&str; 2] =
-    ["PRE REC keeps 2 s, as in TASCAM's own apps", "PRE REC keeps up to 8 s when the MIX file is off"];
+pub(super) const PREREC_STATE: [&str; 2] = ["PRE REC keeps 2 s, as in TASCAM's own apps", "PRE REC keeps up to 8 s"];
+/// On, and the take gets a MIX file, which leaves no room for a longer buffer.
+pub(super) const PREREC_MIX: &str = "PRE REC keeps 2 s while the MIX file is saved";
 pub(super) const POWER_NAME: &str = "Run from batteries on weak USB";
 pub(super) const POWER_STATE: [&str; 2] =
     ["A USB supply under 1.5 A can turn on POWER SAVE MODE", "The X8 runs on its batteries, unless they are low"];
@@ -245,7 +246,9 @@ pub(super) fn record(app: &BatApp, fb: Fb) {
     if app.shows(Setting::LongPreRec) {
         let selected = app.selected_setting() == Setting::LongPreRec;
         let on = app.long_prerec();
-        switch_panel(fb, RECORD_PREREC, PREREC_NAME, &[state(&PREREC_STATE, on)], on, selected);
+        let mix_saved = app.mix_file_available() && app.mix_file() && app.manual_mix_file();
+        let line = if on && mix_saved { PREREC_MIX } else { state(&PREREC_STATE, on) };
+        switch_panel(fb, RECORD_PREREC, PREREC_NAME, &[line], on, selected);
     }
     if app.power_option_available() {
         let selected = app.selected_setting() == Setting::CellsOnWeakUsb;
