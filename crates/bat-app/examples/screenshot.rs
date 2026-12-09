@@ -311,6 +311,11 @@ fn main() {
                 app.set_code_asked(number.parse().unwrap());
             }
             app.set_debug_available(true);
+            app.set_prerec_option_available(std::env::var("X8").is_ok());
+            if std::env::var("X8").is_ok() {
+                app.set_power_option_available(true);
+                app.set_gain_switch_available(true);
+            }
             app.set_mix_file_available(true);
             app.open_settings_page(match std::env::var("PAGE").as_deref() {
                 Ok("record") => bat_app::SettingsPage::Record,

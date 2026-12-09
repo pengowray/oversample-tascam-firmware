@@ -11,7 +11,7 @@ use super::{
 };
 use crate::layout::{
     PHONE_CLOCK, PHONE_CODE, PHONE_CODE_BASELINE, PHONE_CODE_RIGHT, PHONE_REMOTE, QR_MARGIN, QR_MODULE, QR_TEXT_X,
-    RECORD_GUANO, RECORD_LATER, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, RECORD_RETURN, SOUND_MONO, SOUND_MUTE, SOUND_PHONE_VOLUME, SOUND_SPEAKER,
+    RECORD_GUANO, RECORD_LATER, RECORD_MIX_FILE, RECORD_PAUSE, RECORD_POWER, RECORD_PREREC, RECORD_RETURN, SOUND_MONO, SOUND_MUTE, SOUND_PHONE_VOLUME, SOUND_SPEAKER,
     TESTS_BACKLIGHT, TESTS_CPU_TEST, TESTS_DEBUG, TESTS_DRAW, panel_switch, phone_time, qr_card,
 };
 use crate::palette::*;
@@ -63,6 +63,10 @@ pub(super) const PHONE_VOLUME_LINE: &str = "A phone turned the X8's volume down 
 pub(super) const SPEAKER_HOST_OFF: &str = "Silent: SPEAKER is off in GENERAL SETTINGS";
 /// The X8 patch's answer to a USB supply under 1.5 A: POWER SOURCE SELECT to BATTERY, in place of
 /// the stock question whose No turns on POWER SAVE MODE (44.1 and 48 kHz only).
+/// The X8 patch makes TASCAM's PRE REC buffer up to 4 times longer for BAT DETECTOR's takes.
+pub(super) const PREREC_NAME: &str = "Longer PRE REC";
+pub(super) const PREREC_STATE: [&str; 2] =
+    ["PRE REC keeps 2 s, as in TASCAM's own apps", "PRE REC keeps up to 8 s when the MIX file is off"];
 pub(super) const POWER_NAME: &str = "Run from batteries on weak USB";
 pub(super) const POWER_STATE: [&str; 2] =
     ["A USB supply under 1.5 A can turn on POWER SAVE MODE", "The X8 runs on its batteries, unless they are low"];
@@ -237,6 +241,11 @@ pub(super) fn record(app: &BatApp, fb: Fb) {
             app.pause_with_rec(),
             selected,
         );
+    }
+    if app.shows(Setting::LongPreRec) {
+        let selected = app.selected_setting() == Setting::LongPreRec;
+        let on = app.long_prerec();
+        switch_panel(fb, RECORD_PREREC, PREREC_NAME, &[state(&PREREC_STATE, on)], on, selected);
     }
     if app.power_option_available() {
         let selected = app.selected_setting() == Setting::CellsOnWeakUsb;

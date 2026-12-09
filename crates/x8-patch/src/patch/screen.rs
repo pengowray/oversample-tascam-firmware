@@ -487,6 +487,7 @@ pub(super) fn update_status(app: &mut BatApp<'static>) {
         app.set_guano_available(false);
         app.set_pause_option_available(false);
         app.set_power_option_available(true);
+        app.set_prerec_option_available(false);
         app.set_inputs([Some(PLAYBACK_LEFT), Some(PLAYBACK_RIGHT)]);
         super::gain_switch::watch(app, [None, None]);
     } else {
@@ -497,6 +498,7 @@ pub(super) fn update_status(app: &mut BatApp<'static>) {
         app.set_guano_available(true);
         app.set_pause_option_available(true);
         app.set_power_option_available(true);
+        app.set_prerec_option_available(true);
         // SAFETY: MANUAL's track on/off words, which the stock code writes from task 1.
         let words = stock::TRACKS_ON.map(|word| unsafe { ptr::read_volatile(word) });
         app.set_manual_mix_file(master_rec_ready(words));

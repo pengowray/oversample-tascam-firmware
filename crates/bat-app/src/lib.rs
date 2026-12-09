@@ -329,13 +329,16 @@ pub enum Setting {
     /// Whether the host's inputs stay on their high-gain path up to -1 dBFS, not -3: see
     /// [`BatApp::set_gain_switch_available`].
     LaterLowGain,
+    /// Whether the host's pre-record buffer is made longer for the app's takes: see
+    /// [`BatApp::set_prerec_option_available`].
+    LongPreRec,
     /// Whether detections of this kind are marked: a tick under the
     /// waterfall, the last-call panel, and time expansion. On or off.
     Mark(CallKind),
 }
 
 impl Setting {
-    pub const ALL: [Setting; 21] = [
+    pub const ALL: [Setting; 22] = [
         Setting::LowestBatCall,
         Setting::ListenTo,
         Setting::Mono,
@@ -345,6 +348,7 @@ impl Setting {
         Setting::BacklightOff,
         Setting::MixFile,
         Setting::PauseWithRec,
+        Setting::LongPreRec,
         Setting::MuteWhileRecording,
         Setting::Speaker,
         Setting::PhoneVolume,
@@ -367,7 +371,8 @@ impl Setting {
             | Setting::PauseWithRec
             | Setting::CellsOnWeakUsb
             | Setting::FasterReturn
-            | Setting::LaterLowGain => SettingsPage::Record,
+            | Setting::LaterLowGain
+            | Setting::LongPreRec => SettingsPage::Record,
             Setting::ListenTo
             | Setting::AutoLevel
             | Setting::MuteWhileRecording
@@ -788,6 +793,9 @@ pub struct BatApp<'a> {
     faster_return: bool,
     /// See [`later_low_gain`](Self::later_low_gain).
     later_low_gain: bool,
+    /// See [`long_prerec`](Self::long_prerec).
+    prerec_option_available: bool,
+    long_prerec: bool,
     draw_option_available: bool,
     /// See [`draw_on_input`](Self::draw_on_input).
     draw_on_input: bool,
@@ -997,6 +1005,8 @@ impl<'a> BatApp<'a> {
             field!((*this).gain_switch_available).write(false);
             field!((*this).faster_return).write(false);
             field!((*this).later_low_gain).write(false);
+            field!((*this).prerec_option_available).write(false);
+            field!((*this).long_prerec).write(true);
             field!((*this).draw_option_available).write(false);
             field!((*this).draw_on_input).write(false);
             field!((*this).backlight_option_available).write(false);
@@ -1518,6 +1528,7 @@ impl<'a> BatApp<'a> {
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb,
             Setting::FasterReturn => self.faster_return,
             Setting::LaterLowGain => self.later_low_gain,
+            Setting::LongPreRec => self.long_prerec,
             Setting::Mark(kind) => self.is_marked(kind),
             Setting::LowestBatCall | Setting::ListenTo | Setting::AutoLevel => return None,
         })
@@ -1543,6 +1554,7 @@ impl<'a> BatApp<'a> {
             Setting::CellsOnWeakUsb => self.cells_on_weak_usb = on,
             Setting::FasterReturn => self.faster_return = on,
             Setting::LaterLowGain => self.later_low_gain = on,
+            Setting::LongPreRec => self.long_prerec = on,
             Setting::Mark(kind) => self.set_marked(kind, on),
             Setting::LowestBatCall | Setting::ListenTo | Setting::AutoLevel => {}
         }
@@ -2003,6 +2015,18 @@ impl<'a> BatApp<'a> {
 
     /// The host can run from its cells when a USB supply is weak (the X8 patch, in place of the
     /// stock question that leads to POWER SAVE MODE): offer the switch.
+    /// The host can make its pre-record buffer longer for the app's takes (the X8 patch: up to
+    /// 4 times TASCAM's 2 s, when the MIX file is not recorded): offer the switch on the Record
+    /// page. On by default.
+    pub fn set_prerec_option_available(&mut self, available: bool) {
+        self.prerec_option_available = available;
+    }
+
+    /// Whether the host should make its pre-record buffer longer.
+    pub fn long_prerec(&self) -> bool {
+        self.long_prerec
+    }
+
     pub fn set_power_option_available(&mut self, available: bool) {
         self.power_option_available = available;
     }
@@ -2196,6 +2220,7 @@ impl<'a> BatApp<'a> {
             Setting::MuteWhileRecording => self.input_kind == InputKind::Live,
             Setting::CellsOnWeakUsb => self.power_option_available,
             Setting::FasterReturn | Setting::LaterLowGain => self.gain_switch_available,
+            Setting::LongPreRec => self.prerec_option_available,
             Setting::Speaker => self.host_speaker.is_some(),
             Setting::Mono => self.inputs[1].is_some(),
             Setting::PhoneVolume => self.output_down_db != 0,

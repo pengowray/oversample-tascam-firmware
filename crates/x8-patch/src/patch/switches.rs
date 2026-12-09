@@ -20,6 +20,9 @@ pub(super) const FASTER_RETURN: u32 = 1 << 5;
 /// High gain up to -1 dBFS: the later switch to low gain (`gain_switch`).
 pub(super) const LATER_LOW_GAIN: u32 = 1 << 6;
 
+/// Longer PRE REC (`prerec`).
+pub(super) const LONG_PREREC: u32 = 1 << 7;
+
 /// At start, as the app's defaults are, so that Run from batteries on weak USB applies before the
 /// bat screen first opens. Task 1 then sets that bit from the saved settings (`keys`).
 static SWITCHES: AtomicU32 = AtomicU32::new(GUANO | CELLS_ON_WEAK_USB);
@@ -45,7 +48,8 @@ pub(super) fn copy_from_app(app: &BatApp<'static>, mix_file_off: bool) {
             | bit(BACKLIGHT_OFF, app.backlight_off())
             | bit(PAUSE_WITH_REC, app.pause_with_rec())
             | bit(FASTER_RETURN, app.faster_return())
-            | bit(LATER_LOW_GAIN, app.later_low_gain()),
+            | bit(LATER_LOW_GAIN, app.later_low_gain())
+            | bit(LONG_PREREC, app.long_prerec()),
         Relaxed,
     );
 }

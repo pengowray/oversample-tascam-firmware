@@ -948,7 +948,9 @@ fn settings(app: &BatApp, fb: Fb) {
             if app.settings_kept { pages::TESTS_RESET } else { "These settings reset when the recorder is turned off" };
         text(fb, &SMALL, note, 16, SETTINGS_NOTE, LEFT, TEXT_MUTED);
     }
-    rounded(fb, DONE, 4, ACCENT);
+    // Grey while a phone asks for the remote code, so that the button that gives it is the
+    // page's one filled button (a reviewer, 2026-12-09).
+    rounded(fb, DONE, 4, if app.code_prompt_shown() { BUTTON } else { ACCENT });
     text(fb, &BODY_BOLD, "Done", DONE.center().x, DONE.top_left.y + 28, CENTER, TEXT);
 }
 

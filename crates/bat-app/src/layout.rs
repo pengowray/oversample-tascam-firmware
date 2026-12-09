@@ -222,6 +222,10 @@ pub const fn panel_switch(panel: Rectangle) -> Rectangle {
 pub const RECORD_MIX_FILE: Rectangle = panel(PAGE_TOP, 48);
 pub const RECORD_GUANO: Rectangle = panel(PAGE_TOP + 54, 62);
 pub const RECORD_PAUSE: Rectangle = panel(PAGE_TOP + 122, 48);
+/// Under Pause with REC, as it is about takes too. It and the three panels under it are 40 px,
+/// as the Phone page's are, with 4 px gaps, so that the page has room for it above where a
+/// host that does not keep the settings shows its note.
+pub const RECORD_PREREC: Rectangle = panel(PAGE_TOP + 174, 40);
 /// Sound page. Mono is directly under Listen to, whose line says what each ear hears, so the
 /// switch has no line of its own: a reviewer found the two lines four panels apart saying one
 /// thing (2026-12-09). Then Auto volume, whether the sound is muted during a take, and the
@@ -244,10 +248,10 @@ fn is_under_mono(setting: Setting) -> bool {
     matches!(setting, Setting::AutoLevel | Setting::MuteWhileRecording | Setting::Speaker | Setting::PhoneVolume)
 }
 /// Last on the page: it matters only with USB plugged in, and keeps 96 and 192 kHz available then.
-pub const RECORD_POWER: Rectangle = panel(PAGE_TOP + 176, 48);
+pub const RECORD_POWER: Rectangle = panel(PAGE_TOP + 218, 40);
 /// Under it, the two switches about the inputs' high-gain and low-gain paths (the X8 only).
-pub const RECORD_RETURN: Rectangle = panel(PAGE_TOP + 230, 48);
-pub const RECORD_LATER: Rectangle = panel(PAGE_TOP + 284, 48);
+pub const RECORD_RETURN: Rectangle = panel(PAGE_TOP + 262, 40);
+pub const RECORD_LATER: Rectangle = panel(PAGE_TOP + 306, 40);
 /// Phone page: the phone remote with its status lines, the remote code's switch with the code,
 /// the clock switch, then the phone page's QR code with the address and the Phone time button
 /// beside it. The remote's switch is what people change most, so it is at the top; the QR code
@@ -338,6 +342,7 @@ pub fn switch_panel(setting: Setting) -> Option<Rectangle> {
         Setting::CellsOnWeakUsb => RECORD_POWER,
         Setting::FasterReturn => RECORD_RETURN,
         Setting::LaterLowGain => RECORD_LATER,
+        Setting::LongPreRec => RECORD_PREREC,
         Setting::MuteWhileRecording => SOUND_MUTE,
         Setting::Speaker => SOUND_SPEAKER,
         Setting::Mono => SOUND_MONO,

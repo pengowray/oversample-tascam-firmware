@@ -38,7 +38,8 @@ def symbols(elf):
     out = {}
     for line in subprocess.run(["nm", elf], capture_output=True, text=True, check=True).stdout.splitlines():
         address, _, name = line.split(" ", 2)
-        for wanted in ("prerec_arm_hook", "BAT_ACTIVE", "state8PLAYBACK", "SCREEN_APP", "LONG_FRAMES"):
+        for wanted in ("prerec_arm_hook", "BAT_ACTIVE", "state8PLAYBACK", "SCREEN_APP", "LONG_FRAMES",
+                       "switches8SWITCHES"):
             if wanted in name:
                 out[wanted] = int(address, 16)
     return out
@@ -72,7 +73,7 @@ class X8:
     def r(self, address):
         return struct.unpack("<I", self.uc.mem_read(address, 4))[0]
 
-    def set_up(self, mask, sample_bytes, bat, room_frames=1 << 30, transport=1):
+    def set_up(self, mask, sample_bytes, bat, room_frames=1 << 30, transport=1, switch=True):
         uc = self.uc
         for at, channels in ((MONO, 1), (STEREO, 2), (MONO_B, 1), (STEREO_B, 2)):
             uc.mem_write(at, struct.pack("<3I2H", AREA, channels * NORMAL * sample_bytes, NORMAL, channels, 1))
@@ -89,6 +90,7 @@ class X8:
         uc.mem_write(APP, bytes([2, 3]))                 # the app byte, then DUAL REC off
         uc.mem_write(0x81E8D362, b"\0")                  # the 8 s mode
         uc.mem_write(self.names["BAT_ACTIVE"], bytes([bat]))
+        self.w(self.names["switches8SWITCHES"], 0x80 if switch else 0)     # Longer PRE REC
         uc.mem_write(self.names["state8PLAYBACK"], b"\0")
         self.w(self.names["SCREEN_APP"], 2)
         uc.mem_write(STATE, bytes(0x100))
@@ -216,6 +218,7 @@ def main(update_file, elf):
     ok &= check(x8, "float, inputs 5 and 6", 0b110000, 4, 1, 2)
     ok &= check(x8, "float, inputs 3 and 4 and the MIX", 0b1001100, 4, 1, 1)
     ok &= check(x8, "float, inputs 3 and 4, bat screen closed (stock)", 0b1100, 4, 0, 1)
+    ok &= check(x8, "float, inputs 3 and 4, Longer PRE REC off (stock)", 0b1100, 4, 1, 1, switch=False)
     ok &= check(x8, "float, inputs 3 and 4, room for 5 s on the card", 0b1100, 4, 1, 1, room_frames=5 * 192_000)
     ok &= check(x8, "float, inputs 3 and 4, room for 8 s on the card", 0b1100, 4, 1, 2, room_frames=8 * 192_000)
     ok &= sequence(x8)

@@ -27,6 +27,8 @@ const PHONE_VOLUME_SET: u8 = 0x80;
 const BACKLIGHT_OFF: u8 = 0x08;
 /// Mono came with the phone's volume (byte 7). 0 in the bytes of earlier builds, which is off.
 const MONO: u8 = 0x10;
+/// Set while Longer PRE REC is off, so that bytes saved before the switch existed read as on.
+const SHORT_PREREC: u8 = 0x20;
 const FASTER_RETURN: u8 = 0x40;
 const LATER_LOW_GAIN: u8 = 0x80;
 
@@ -104,6 +106,7 @@ impl BatApp<'_> {
         out[14] = self.level.volume() as u8
             | if self.backlight_off { BACKLIGHT_OFF } else { 0 }
             | if self.mono_switch { MONO } else { 0 }
+            | if self.long_prerec { 0 } else { SHORT_PREREC }
             | if self.faster_return { FASTER_RETURN } else { 0 }
             | if self.later_low_gain { LATER_LOW_GAIN } else { 0 };
         if self.remote.code_required {
@@ -143,6 +146,7 @@ impl BatApp<'_> {
         self.level.set_volume(AutoVolume::ALL[(saved[14] & 3).min(2) as usize]);
         self.backlight_off = saved[14] & BACKLIGHT_OFF != 0;
         self.mono_switch = saved[14] & MONO != 0;
+        self.long_prerec = saved[14] & SHORT_PREREC == 0;
         self.faster_return = saved[14] & FASTER_RETURN != 0;
         self.later_low_gain = saved[14] & LATER_LOW_GAIN != 0;
         if saved[2] & HAS_CODE != 0 && saved[8..14].iter().all(u8::is_ascii_digit) {

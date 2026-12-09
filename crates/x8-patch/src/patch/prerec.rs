@@ -64,6 +64,7 @@ fn set_length() -> bool {
         return true;
     }
     let wanted = BAT_ACTIVE.load(Relaxed)
+        && super::switches::on(super::switches::LONG_PREREC)
         && !PLAYBACK.load(Relaxed)
         && SCREEN_APP.load(Relaxed) == app_byte() as u32
         && read_byte(stock::DUAL_REC) == stock::DUAL_REC_OFF
