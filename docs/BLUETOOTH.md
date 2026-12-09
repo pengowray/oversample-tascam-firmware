@@ -432,7 +432,7 @@ The request has the number at offset 6. A number outside 10 to 99, and a get, ar
 | Offset | Bytes | Value |
 |---|---|---|
 | 6 | 1 | State, below |
-| 7 | 1 | The request's number (0 with state 0) |
+| 7 | 1 | The request's number. The phone ignores an answer with another number |
 | 8 | 6 | With state 4, the code's six ASCII digits. Otherwise 0 |
 
 | State | Meaning |

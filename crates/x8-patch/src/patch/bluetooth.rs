@@ -554,7 +554,7 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
                 let number = bytes[4];
                 let now = BLOCKS.load(Relaxed);
                 Some(match link_code() {
-                    None => [(ASK_NO_CODE as u32) << 24, 0],
+                    None => [u32::from_be_bytes([ASK_NO_CODE, number, 0, 0]), 0],
                     Some([a, b, c, d, e, f])
                         if GIVEN.load(Relaxed) == number as u32
                             && now.wrapping_sub(GIVEN_AT.load(Relaxed)) < 5 * blocks_per_second() =>

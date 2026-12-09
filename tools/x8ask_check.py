@@ -109,7 +109,7 @@ def main(update_file, elf):
     now = 10 * BLOCKS_A_SECOND
     x8.put("BLOCKS", now)
     x8.code(False)
-    check("Remote code off: state 0, no code", x8.ask(47), (0, 0, none))
+    check("Remote code off: state 0, no code", x8.ask(47), (0, 47, none))
     x8.code(True)
     x8.put("BAT_ACTIVE", 0, 1)
     check("no bat screen: state 1", x8.ask(47), (1, 47, none))
