@@ -256,6 +256,7 @@ extern "C" fn dsp_task(_: isize) {
         super::pauses::track();
         super::prerec::track();
         super::gain_switch::follow();
+        super::gain_switch::note_low();
         if !BAT_ACTIVE.load(Acquire) {
             sleep_ms(20);
             continue;

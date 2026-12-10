@@ -192,7 +192,7 @@ The reply has kind 0x20 and:
 | 10 | 1 | The latest command's result (table below), 0 when there has been none |
 | 11 | 1 | A count of results, which goes up by 1 with each and wraps at 256 |
 | 12 | 1 | The listening mode that result 12 or 13 is about, else 0 |
-| 13 | 1 | 0 |
+| 13 | 1 | From B317, the gain paths of inputs 3 to 6. Bits 0 to 3: input 3, 4, 5, 6 has been on its low-gain path since the last status reply. Bits 4 to 7: input 3, 4, 5, 6 has two gain paths now (not an input that carries EXT IN, and none while the paths' gap is fixed). 0 before B317 |
 
 ### 0x4241, set: command
 
@@ -473,6 +473,22 @@ same for a PLAY press from the phone. From B301 a press from the phone plays MAN
 the bat screen closes, and MANUAL is then an ordinary MANUAL, where the X8's own PLAY button pauses
 the file. During a take or in record standby, PLAY from the phone does nothing. In BAT PLAYBACK it
 plays and pauses, as the X8's button does.
+
+### 0x4250, set: power off (from B317)
+
+Turns the X8 off as a hold of its power switch does: the patch posts the button code that TASCAM's switch
+handling posts (0x54) to task 1, which ends a take, saves the settings and powers off. The X8 can then be
+turned on only at its switch. HOLD does not stop it, as it does not stop the phone's Record and Stop.
+
+Needs `Remote code` on and the link unlocked, as a touch does; otherwise it is refused as unknown. The request
+has 1 at offset 6; any other value, and a get, are refused. The answer has kind 0x20 and a result at offset 6:
+
+| Result | Meaning |
+|---|---|
+| 1 | The X8 was told to power off. The link drops within a few seconds |
+| 0 | Not now: a phone command or a clock set is being carried out, or the recorder's task 4 is running a command (a take is starting or ending, for example). Ask again |
+
+A result of 1 means the button code was posted. If the X8 is still connected 10 s later, it did not power off.
 
 ### Class 0xF0, command 0xB0, from the X8: the waterfall
 

@@ -31,6 +31,24 @@ pub(super) fn post_button(code: i32) {
     post(code);
 }
 
+/// Turn the X8 off for a phone (message 0x4250): post the button code that a held power switch
+/// gives, so task 1 powers off as it does for the switch. It acts with HOLD on, as the phone's
+/// other presses do. Not while task 4 runs a command or a phone command or a clock set is being
+/// carried out: the power-off gives task 4 its command without checking that it is idle. False
+/// when nothing was posted.
+pub(super) fn power_off() -> bool {
+    // SAFETY: the stock getter, with no arguments.
+    let task_4_busy = unsafe {
+        let busy: unsafe extern "C" fn() -> usize = core::mem::transmute(stock::TASK_4_BUSY);
+        busy() & 0xff != 0
+    };
+    if task_4_busy || super::remote::busy() || super::clock::busy() {
+        return false;
+    }
+    post_button(stock::POWER_KEY);
+    true
+}
+
 /// Show the stock HOLD pop-up, for a tap on a locked bat screen. With HOLD on, task 1 turns any
 /// button press into the pop-up before a screen sees it, so this posts a press of
 /// `stock::UNUSED_BUTTON`. If HOLD has just been switched off, that press does nothing.

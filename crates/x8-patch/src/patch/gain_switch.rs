@@ -209,11 +209,39 @@ pub(super) fn watch(app: &mut BatApp<'static>, inputs: [Option<Input>; 2]) {
     }));
 }
 
+/// The channels seen on their low-gain path since a phone last read the status, a bit each.
+static LOW_SEEN: AtomicU8 = AtomicU8::new(0);
+
+/// On every pass of the DSP task, and before and after each run of input: note the channels on
+/// their low-gain path now, for the phone.
+#[inline(never)]
+pub(super) fn note_low() {
+    let two = two_paths();
+    let mut low = 0;
+    for channel in FIRST..CHANNELS {
+        // SAFETY: a word of the stock merge state, which the audio interrupt writes.
+        if two & 1 << channel != 0 && unsafe { ptr::read_volatile(field(channel, stock::MERGE_FADE)) } > 0.0 {
+            low |= 1 << channel;
+        }
+    }
+    if low != 0 {
+        LOW_SEEN.fetch_or(low, Relaxed);
+    }
+}
+
+/// For the phone's status reply (docs/BLUETOOTH.md, 0x4240, offset 13). Bits 0 to 3: input 3, 4,
+/// 5, 6 has been on its low-gain path since the last reply. Bits 4 to 7: it has two paths now.
+pub(super) fn paths_for_phone() -> u8 {
+    let seen = LOW_SEEN.swap(0, Relaxed);
+    (two_paths() >> FIRST) << 4 | (seen >> FIRST) & 0xf
+}
+
 /// In the DSP task, before and after each run of input: tell the app which meters' inputs are
 /// on the low-gain path now. The stock crossfade position k is above 0 from the start of the
 /// fade to the low-gain path to the end of the fade back, so both 10 ms fades count.
 #[inline(never)]
 pub(super) fn sample(app: &mut BatApp<'static>) {
+    note_low();
     let watched = WATCHED.load(Relaxed);
     if watched == 0 {
         return;

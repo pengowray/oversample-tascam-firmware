@@ -68,6 +68,10 @@ pub const NO_KEY: i32 = 0x4d;
 /// the app and recording screens' handlers do nothing with; a pop-up's handler drops it. With HOLD on, task 1 answers it with
 /// the HOLD pop-up, as it does any button.
 pub const UNUSED_BUTTON: i32 = 0x4c;
+/// The button code that the stock button events `FUN_80d6c058` post once the power switch has been
+/// held for 15 repeats with HOLD off. Task 1's loop answers it with the power-off `FUN_80dcf588`,
+/// which gives task 4 command 21: that ends a take, saves the settings and turns the X8 off.
+pub const POWER_KEY: i32 = 0x54;
 pub const PLAY: i32 = 0x05;
 
 /// The RTOS's uITRON calls (ITCM, Thumb addresses). `cre_tsk(id, pk)`

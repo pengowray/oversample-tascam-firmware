@@ -2363,6 +2363,40 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 1. **Start and stop.** With Phone remote on and the phone page reloaded, do `Start recording` and `Stop recording` work as before?
 2. **Old phone page.** If a phone still has the old page cached, its commands should do nothing at all. Reload the page.
 
+## Step 85 test file: power off from the phone, and the gain paths in the status reply (B317, not installed)
+
+`work/patch91/#PortaX8_0317.203`, SHA-256 `1ca8cdc549a2b5b9d9cabcbb7b01a1a4676938c342244d0d7351a14f52091083`, with its ELF
+beside it. B316 plus two things for the phone page, both from the field notes of 2026-12-09.
+
+- **Power off (message 0x4250).** Needs `Remote code` on and the link unlocked, as a touch does. The patch posts button
+  code 0x54 to task 1, the code that the stock button events `FUN_80d6c058` post once the power switch has been held
+  for 15 repeats with HOLD off. Task 1's loop (`FUN_80d6c9f0`, case 0x54) then calls the power-off `FUN_80dcf588`, which
+  shows the logo screen and gives task 4 command 21 (`FUN_80dca8b8`: ends a take, saves the settings, powers off). So
+  the phone's power-off takes the same path as the switch from task 1 on. It acts with HOLD on, as the phone's Record
+  and Stop do. It answers 0 and posts nothing while task 4 runs a command or a phone command or a clock set is under
+  way, because `FUN_80dcf588` gives task 4 its command without checking that it is idle.
+- **Gain paths (status 0x4240, offset 13).** Bits 0 to 3: input 3, 4, 5, 6 has been on its low-gain path since the last
+  status reply. Bits 4 to 7: it has two gain paths now. The DSP task notes the paths on every pass (every 20 ms with no
+  bat screen open) and before and after each run of input, so a stay on the low-gain path shorter than a pass can be
+  missed with no bat screen open.
+
+The packer's checks, the host tests and three emulator checks pass: `tools/x8prerec_check.py`, `tools/x8ask_check.py`
+and the new `tools/x8poweroff_check.py` (12 checks: refused with the code off or the link locked, the press posted
+when unlocked, nothing posted while busy, the gate drops it when locked, the status bits are cleared by a read). The
+emulator does not run task 1, so it shows the press being posted, not the X8 powering off. Nothing here has run on a
+unit. Patch region free: 3,584 bytes.
+
+**To try on the unit:**
+
+1. Power off from the phone page with the X8 stopped on BAT DETECTOR, on MANUAL and on the LAUNCHER. Does it show the
+   logo screen and turn off each time? Does it turn on again normally, with the settings kept?
+2. Power off from the phone during a take. Does the take's file close and play back whole?
+3. With HOLD on, does the phone's power-off still work?
+4. With `Remote code` off, the phone page should not offer it.
+5. Clap near inputs 3 and 4 with the phone page open: does the bar say `low gain` when the X8's own meter does?
+
+**If it goes wrong.** A power-off that hangs on the logo screen needs the batteries and USB power taken out.
+
 ## Step 84 test file: the phone's lowest volume mutes, and PITCH's factor over Bluetooth (B316, not installed)
 
 `work/patch91/#PortaX8_0316.203`, SHA-256 `20699b3a4e41d0d31c238cc9cd9d160503c8a8a7777d8a03c24806f1759a60b3`, with its ELF

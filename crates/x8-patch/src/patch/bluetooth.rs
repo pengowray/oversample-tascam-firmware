@@ -14,7 +14,7 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Acquire, Ordering::Rel
 use bat_app::{BatApp, REMOTE_ACCURATE, RemoteMessage, RemoteResult, TimeMessage, VIEW_HI_HZ};
 use x8_patch::link_lock::{
     ASK, ASK_GIVEN, ASK_NO_BAT_SCREEN, ASK_NO_CODE, ASK_OTHER_SCREEN, ASK_SHOWN, COMMAND, CPU_TEST, DETECTION, GET, Gate, LOCATION, NO_CODE_NEEDED, NUMBER_HIGH, OFFERED, PACKET_BYTES, PICTURE,
-    READ, SCREEN, SET, LIGHT, VOLUME, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, WRONG_CODE, gate, in_wait,
+    POWER_OFF, READ, SCREEN, SET, LIGHT, VOLUME, SETTINGS, SETTINGS_CLASS, STATUS, STREAM, TOUCH, UNLOCK, WRONG_CODE, gate, in_wait,
     is_text_delete, is_unlock, presses_play, strip_deletes,
 };
 use x8_patch::link_picture::{MOST_PACKETS, MOST_PIXELS, PIXELS, pack};
@@ -460,7 +460,9 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
                     | (coded as u32) << 2
                     | (playback as u32) << 3
                     | (super::backlight::dark() as u32) << 4;
-                Some([patch_build() << 16 | flags << 8 | MODE.load(Relaxed), REPORT.load(Relaxed)])
+                // The report's last byte is 0: the gain paths of inputs 3 to 6 go there.
+                let report = REPORT.load(Relaxed) | super::gain_switch::paths_for_phone() as u32;
+                Some([patch_build() << 16 | flags << 8 | MODE.load(Relaxed), report])
             }
             (COMMAND, SET) => {
                 let open = detector_open();
@@ -542,6 +544,11 @@ pub(super) unsafe extern "C" fn bluetooth_hook(message: usize, kind: usize, c: u
                     super::volume::set_down_db(bytes[4] as u32);
                 }
                 Some([super::volume::down_db() << 24, 0])
+            }
+            // 1: power off, as a hold of the power switch. The reply's first byte is 1 when the
+            // switch's button code was posted.
+            (POWER_OFF, SET) if unlocked_with_code() && bytes[4] == 1 => {
+                Some([(super::buttons::power_off() as u32) << 24, 0])
             }
             // 0: the backlight fully off. 1: back on.
             (LIGHT, SET) => {
