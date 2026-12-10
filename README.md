@@ -18,7 +18,7 @@ Build 010, as GENERAL SETTINGS > SYSTEM > Information shows them). Other hardwar
 untested. The current build is B317, which has not been installed on any X8 yet. B315 was installed and
 used in the field on 2026-12-09, and the patcher page makes it with `?earlier` in its address. Both work
 with the optional AK-BT1 Bluetooth adapter. [docs/HOMEBREW.md](docs/HOMEBREW.md) lists what each build changed
-and what to check.
+and what to check, and [docs/UNIT-CHECKS.md](docs/UNIT-CHECKS.md) lists the checks still to run on an X8.
 
 To go back to stock, install TASCAM's official V2.03 update file the same way. TASCAM's firmware updater does not allow downgrading to a lower version number, but firmware files with the same version number are always accepted, regardless of build number. As with any firmware update, losing power or removing the card during the
 update can leave the unit needing repair.
