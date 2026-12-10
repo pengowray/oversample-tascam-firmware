@@ -29,7 +29,7 @@ POWER_KEY = 0x54
 
 def symbols(elf):
     wanted = ("bluetooth::CODE", "bluetooth::UNLOCKED", "bluetooth::bluetooth_hook", "bluetooth::bluetooth_gate_hook",
-              "bluetooth::REPORT", "remote::GOAL", "clock::STEP", "gain_switch::LOW_SEEN", "state::BLOCKS")
+              "bluetooth::REPORT", "remote::GOAL", "clock::STEP", "gain_switch::LOW_SEEN", "state::BLOCKS", "state::BAT_ACTIVE", "buttons::POWER_OFF_POSTED")
     out = {}
     for line in subprocess.run(["nm", "-C", elf], capture_output=True, text=True, check=True).stdout.splitlines():
         address, _, name = line.split(" ", 2)
@@ -136,13 +136,18 @@ def main(update_file, elf):
     x8.task_4_busy = 1
     check("task 4 running a command: result 0, nothing posted", x8.power_off(), (0, []))
     x8.task_4_busy = 0
+    x8.put("BAT_ACTIVE", 1, 1)
     x8.put("GOAL", 1)
     check("a phone command under way: result 0, nothing posted", x8.power_off(), (0, []))
     x8.put("GOAL", 0)
     x8.put("STEP", 1)
     check("a clock set under way: result 0, nothing posted", x8.power_off(), (0, []))
+    x8.put("BAT_ACTIVE", 0, 1)
+    x8.put("GOAL", 1)
+    check("flags left set with no bat screen open do not stop it", x8.power_off(), (1, press))
+    check("the posted power-off is noted", x8.get("POWER_OFF_POSTED", 1), 1)
     x8.put("STEP", 0)
-    check("idle again: result 1 and the press", x8.power_off(), (1, press))
+    x8.put("GOAL", 0)
 
     # The gate, with the link locked: the packet is dropped.
     x8.put("UNLOCKED", 0, 1)

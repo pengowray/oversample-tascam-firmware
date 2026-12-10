@@ -7,7 +7,7 @@ use core::sync::atomic::{
     Ordering::{Acquire, Relaxed, Release},
 };
 
-use super::state::BLOCKS;
+use super::state::{BAT_ACTIVE, BLOCKS};
 use super::{blocks_per_second, stock};
 
 /// When the patch last gave task 1 a button press, from any task, once it has given one. Read by
@@ -19,6 +19,20 @@ static POSTED_AT: AtomicU32 = AtomicU32::new(0);
 /// acts instead of opening the HOLD pop-up. Task 1 reads the press within a few ms; a button pressed
 /// by hand in this second also gets past HOLD.
 const PAST_HOLD_S: u32 = 1;
+
+/// When the phone's power-off was last posted, once it has been. For `POWERING_OFF_S` after it
+/// the patch gives task 4 no clock command and posts no REC, so task 4 is idle when task 1 takes
+/// the press and gives it the power-off command. Not for longer: with a pop-up on the screen
+/// task 1 uses the press to close the pop-up, and the X8 stays on.
+static POWER_OFF_POSTED: AtomicBool = AtomicBool::new(false);
+static POWER_OFF_AT: AtomicU32 = AtomicU32::new(0);
+const POWERING_OFF_S: u32 = 2;
+
+/// Whether the phone's power-off was posted in the last `POWERING_OFF_S`. From any task.
+pub(super) fn powering_off() -> bool {
+    POWER_OFF_POSTED.load(Acquire)
+        && BLOCKS.load(Relaxed).wrapping_sub(POWER_OFF_AT.load(Relaxed)) < POWERING_OFF_S * blocks_per_second()
+}
 
 /// Give task 1 a button press, as `FUN_80d6c058` does after its press and release translation.
 /// That translation is left out on purpose: it keeps shared state that task 9 also uses, and for
@@ -33,18 +47,23 @@ pub(super) fn post_button(code: i32) {
 
 /// Turn the X8 off for a phone (message 0x4250): post the button code that a held power switch
 /// gives, so task 1 powers off as it does for the switch. It acts with HOLD on, as the phone's
-/// other presses do. Not while task 4 runs a command or a phone command or a clock set is being
-/// carried out: the power-off gives task 4 its command without checking that it is idle. False
-/// when nothing was posted.
+/// other presses do. Not while task 4 runs a command, or a phone command or a clock set is being
+/// carried out: the power-off gives task 4 its command without checking that it is idle. The
+/// patch's own two flags count only with a bat screen open, since nothing carries a phone command
+/// or a clock set on without one, and a flag left set when the screen closed would refuse every
+/// power-off. False when nothing was posted.
 pub(super) fn power_off() -> bool {
     // SAFETY: the stock getter, with no arguments.
     let task_4_busy = unsafe {
         let busy: unsafe extern "C" fn() -> usize = core::mem::transmute(stock::TASK_4_BUSY);
         busy() & 0xff != 0
     };
-    if task_4_busy || super::remote::busy() || super::clock::busy() {
+    let patch_busy = BAT_ACTIVE.load(Relaxed) && (super::remote::busy() || super::clock::busy());
+    if task_4_busy || patch_busy {
         return false;
     }
+    POWER_OFF_AT.store(BLOCKS.load(Relaxed), Relaxed);
+    POWER_OFF_POSTED.store(true, Release);
     post_button(stock::POWER_KEY);
     true
 }

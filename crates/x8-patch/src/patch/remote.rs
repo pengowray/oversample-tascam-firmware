@@ -47,7 +47,7 @@ fn guide_on() -> bool {
 /// way: task 1 ignores REC while task 4 is busy, and a start chime sets the clock first so that
 /// the take's names and `bext` times use the new time.
 fn press(code: i32, now: u32) {
-    if super::clock::busy() {
+    if super::clock::busy() || super::buttons::powering_off() {
         return;
     }
     if now.wrapping_sub(LAST_PRESS.load(Relaxed)) >= PRESS_AGAIN_S * blocks_per_second() {

@@ -211,6 +211,7 @@ pub(super) fn run_clock(app: &mut BatApp<'static>) {
     let free = system_mode() <= 1
         && stopped
         && !task_4_busy()
+        && !super::buttons::powering_off()
         && now.wrapping_sub(TAKE_ENDED.load(Relaxed)) >= AFTER_TAKE_S * bps;
     let waited = now.wrapping_sub(STEP_SINCE.load(Relaxed));
     match STEP.load(Relaxed) {

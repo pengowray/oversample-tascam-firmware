@@ -2365,7 +2365,7 @@ B241 or an earlier build. All the checks in `tools/x8patch.py` pass on this file
 
 ## Step 85 test file: power off from the phone, and the gain paths in the status reply (B317, not installed)
 
-`work/patch91/#PortaX8_0317.203`, SHA-256 `1ca8cdc549a2b5b9d9cabcbb7b01a1a4676938c342244d0d7351a14f52091083`, with its ELF
+`work/patch91/#PortaX8_0317.203`, SHA-256 `fe5430a00b06badee98c2d45c2f9a32042957d9dff3f26ebc8bf9c664aa58659`, with its ELF
 beside it. B316 plus two things for the phone page, both from the field notes of 2026-12-09.
 
 - **Power off (message 0x4250).** Needs `Remote code` on and the link unlocked, as a touch does. The patch posts button
@@ -2373,18 +2373,19 @@ beside it. B316 plus two things for the phone page, both from the field notes of
   for 15 repeats with HOLD off. Task 1's loop (`FUN_80d6c9f0`, case 0x54) then calls the power-off `FUN_80dcf588`, which
   shows the logo screen and gives task 4 command 21 (`FUN_80dca8b8`: ends a take, saves the settings, powers off). So
   the phone's power-off takes the same path as the switch from task 1 on. It acts with HOLD on, as the phone's Record
-  and Stop do. It answers 0 and posts nothing while task 4 runs a command or a phone command or a clock set is under
-  way, because `FUN_80dcf588` gives task 4 its command without checking that it is idle. Task 1's loop lets code
+  and Stop do. It answers 0 and posts nothing while task 4 runs a command, or with a bat screen open while a phone command or a
+  clock set is under way, because `FUN_80dcf588` gives task 4 its command without checking that it is idle. Task 1's loop lets code
   0x54 through the state that drops most presses (`FUN_80ddb322`), but with a pop-up showing it uses the press to
-  close the pop-up, so the phone may have to ask twice.
+  close the pop-up, so the phone may have to ask twice. For 2 s after the press is posted the patch gives task 4 no
+  clock command and posts no REC.
 - **Gain paths (status 0x4240, offset 13).** Bits 0 to 3: input 3, 4, 5, 6 has been on its low-gain path since the last
   status reply. Bits 4 to 7: it has two gain paths now. The DSP task notes the paths on every pass (every 20 ms with no
   bat screen open) and before and after each run of input, so a stay on the low-gain path shorter than a pass can be
   missed with no bat screen open.
 
 The packer's checks, the host tests and three emulator checks pass: `tools/x8prerec_check.py`, `tools/x8ask_check.py`
-and the new `tools/x8poweroff_check.py` (12 checks: refused with the code off or the link locked, the press posted
-when unlocked, nothing posted while busy, the gate drops it when locked, the status bits are cleared by a read). The
+and the new `tools/x8poweroff_check.py` (14 checks: refused with the code off or the link locked, the press posted
+when unlocked, nothing posted while busy, flags left set with no bat screen open do not block it, the gate drops it when locked, the status bits are cleared by a read). The
 emulator does not run task 1, so it shows the press being posted, not the X8 powering off. Nothing here has run on a
 unit. Patch region free: 3,584 bytes.
 
