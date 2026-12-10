@@ -2374,7 +2374,9 @@ beside it. B316 plus two things for the phone page, both from the field notes of
   shows the logo screen and gives task 4 command 21 (`FUN_80dca8b8`: ends a take, saves the settings, powers off). So
   the phone's power-off takes the same path as the switch from task 1 on. It acts with HOLD on, as the phone's Record
   and Stop do. It answers 0 and posts nothing while task 4 runs a command or a phone command or a clock set is under
-  way, because `FUN_80dcf588` gives task 4 its command without checking that it is idle.
+  way, because `FUN_80dcf588` gives task 4 its command without checking that it is idle. Task 1's loop lets code
+  0x54 through the state that drops most presses (`FUN_80ddb322`), but with a pop-up showing it uses the press to
+  close the pop-up, so the phone may have to ask twice.
 - **Gain paths (status 0x4240, offset 13).** Bits 0 to 3: input 3, 4, 5, 6 has been on its low-gain path since the last
   status reply. Bits 4 to 7: it has two gain paths now. The DSP task notes the paths on every pass (every 20 ms with no
   bat screen open) and before and after each run of input, so a stay on the low-gain path shorter than a pass can be

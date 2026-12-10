@@ -488,7 +488,9 @@ has 1 at offset 6; any other value, and a get, are refused. The answer has kind 
 | 1 | The X8 was told to power off. The link drops within a few seconds |
 | 0 | Not now: a phone command or a clock set is being carried out, or the recorder's task 4 is running a command (a take is starting or ending, for example). Ask again |
 
-A result of 1 means the button code was posted. If the X8 is still connected 10 s later, it did not power off.
+A result of 1 means the button code was posted. If the X8 is still connected 10 s later, it did not power off:
+while a pop-up is on the X8's screen, task 1 uses a button press to close the pop-up, as it does for the switch.
+Ask again.
 
 ### Class 0xF0, command 0xB0, from the X8: the waterfall
 
