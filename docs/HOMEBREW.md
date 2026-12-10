@@ -2384,10 +2384,10 @@ beside it. B316 plus two things for the phone page, both from the field notes of
   missed with no bat screen open.
 
 The packer's checks, the host tests and three emulator checks pass: `tools/x8prerec_check.py`, `tools/x8ask_check.py`
-and the new `tools/x8poweroff_check.py` (14 checks: refused with the code off or the link locked, the press posted
+and the new `tools/x8poweroff_check.py` (13 checks: refused with the code off or the link locked, the press posted
 when unlocked, nothing posted while busy, flags left set with no bat screen open do not block it, the gate drops it when locked, the status bits are cleared by a read). The
 emulator does not run task 1, so it shows the press being posted, not the X8 powering off. Nothing here has run on a
-unit. Patch region free: 3,584 bytes.
+unit. Patch region free: 3,344 bytes.
 
 **To try on the unit:**
 
