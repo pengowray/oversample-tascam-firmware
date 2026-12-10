@@ -15,10 +15,9 @@ firmware is not included: the patcher changes your own copy of the official upda
 
 Experimental. Earlier builds have run on one X8 (F/W Version 2.03 Build 217, H/W Version 1.00
 Build 010, as GENERAL SETTINGS > SYSTEM > Information shows them). Other hardware versions are
-untested. The current build is B316, which has not been installed on any X8 yet: it adds PITCH's factor
-and a muted volume step for the phone page. B315 was installed and used in the field on 2026-12-09, and
-the patcher page makes it with `?earlier` in its address. Both work with the optional AK-BT1 Bluetooth
-adapter. [docs/HOMEBREW.md](docs/HOMEBREW.md) lists what each build changed
+untested. The current build is B317, which has not been installed on any X8 yet. B315 was installed and
+used in the field on 2026-12-09, and the patcher page makes it with `?earlier` in its address. Both work
+with the optional AK-BT1 Bluetooth adapter. [docs/HOMEBREW.md](docs/HOMEBREW.md) lists what each build changed
 and what to check.
 
 To go back to stock, install TASCAM's official V2.03 update file the same way. TASCAM's firmware updater does not allow downgrading to a lower version number, but firmware files with the same version number are always accepted, regardless of build number. As with any firmware update, losing power or removing the card during the
@@ -63,6 +62,9 @@ update can leave the unit needing repair.
   screen. A Mono switch plays the two inputs averaged in both ears, for one earbud. With TASCAM's PRE
   REC on, a BAT DETECTOR take starts up to 8 s before REC was pressed (6 s for inputs 3 and 4 in
   32-bit float; TASCAM's 2 s when the MIX file is saved).
+- **From B316 and B317, not yet run on an X8:** the phone page sets PITCH's factor, mutes the X8 at
+  the volume slider's lowest step, and powers the X8 off (with the Remote code on). It also shows
+  which of inputs 3 to 6 are on their low-gain path.
 - **Settings** in five tabs: Sound, Detect, Record, Phone and Tests, with a CPU test.
 
 Screens from the emulator are in [docs/screens/](docs/screens/).

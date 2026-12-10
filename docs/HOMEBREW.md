@@ -2387,7 +2387,8 @@ The packer's checks, the host tests and three emulator checks pass: `tools/x8pre
 and the new `tools/x8poweroff_check.py` (13 checks: refused with the code off or the link locked, the press posted
 when unlocked, nothing posted while busy, flags left set with no bat screen open do not block it, the gate drops it when locked, the status bits are cleared by a read). The
 emulator does not run task 1, so it shows the press being posted, not the X8 powering off. Nothing here has run on a
-unit. Patch region free: 3,344 bytes.
+unit. Patch region free: 3,344 bytes. The patcher page makes it by default from 2026-12-11, and B315 with `?earlier`
+in its address.
 
 **To try on the unit:**
 
@@ -2408,8 +2409,8 @@ beside it. B315 plus two changes, both asked for after the field test of 2026-12
 takes 41 to mean muted (docs/BLUETOOTH.md). The output gain target is
 then -0.0, which the stock firmware never writes (its own mute is 0.0), so a stock write is still told apart from the
 patch's. SETTINGS > Sound says "A phone muted the X8's sound" above Back to full volume. The packer's checks, the host
-tests and the two emulator checks pass. Nothing here has run on a unit. Patch region free: 4,096 bytes. The patcher page makes it by default, and B315 with
-`?earlier` in its address.
+tests and the two emulator checks pass. Nothing here has run on a unit. Patch region free: 4,096 bytes. The patcher page made it by default from 2026-12-10
+until B317.
 
 **To try on the unit:** PITCH's factor from the phone page: does the pitch change, and does the X8's own screen show
 the new factor? Mute from the phone page; is the output silent in BAT DETECTOR, MANUAL and playback, with no
